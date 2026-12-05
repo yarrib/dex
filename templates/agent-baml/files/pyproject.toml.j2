@@ -8,6 +8,9 @@ dependencies = [
     "mlflow>=3.1",
     "databricks-sdk",
     "pydantic>=2.7",
+{%- if decision_backend == 'jev' %}
+    "typesafe-sdk>=0.7",
+{%- endif %}
 ]
 
 [project.scripts]

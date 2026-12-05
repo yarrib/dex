@@ -43,6 +43,15 @@ def make_llm(*results, **settings):
     return LLM(Settings(**settings), client=fake), fake
 
 
+@pytest.fixture(autouse=True)
+def _no_triage(monkeypatch):
+    """Skip the decision layer (if present); tests/test_decisions.py covers it."""
+    import {{ project_name }}.agent as agent
+
+    if hasattr(agent, "decide"):
+        monkeypatch.setattr(agent, "decide", lambda *args, **kwargs: {})
+
+
 def test_tools_discovered():
     tools = discover_tools()
     assert "example_tool" in tools
@@ -68,6 +77,7 @@ def test_baml_functions_parse_model_output():
     assert isinstance(b.parse.NextStep('{"answer": "done"}'), FinalAnswer)
     review = b.parse.ReviewDraft('{"verdict": "revise", "issues": [], "rewrite": "y"}')
     assert review.verdict == "revise"
+    assert b.parse.Decide('{"route": {"proceed": 1.0}}') == {"route": {"proceed": 1.0}}
 
 
 def test_runs_tools_then_returns_accepted_draft():

@@ -83,3 +83,19 @@ function ReviewDraft(instructions: string, request: string, plan: string, tool_t
     {{ draft }}
   "#
 }
+
+// ── Decisions (Jev-like backend; used when decision_backend != none) ──────
+// Probability per option, per question: {"question": {"option": p, ...}}.
+
+function Decide(instructions: string, prompt: string) -> map<string, map<string, float>> {
+  client Main
+  prompt #"
+    {{ _.role("system") }}
+    {{ instructions }}
+
+    {{ ctx.output_format }}
+
+    {{ _.role("user") }}
+    {{ prompt }}
+  "#
+}
