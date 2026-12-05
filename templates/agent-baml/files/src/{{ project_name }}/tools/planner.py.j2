@@ -1,19 +1,25 @@
-"""Planner tool — produces an explicit plan for a request via BAML."""
+"""Planner — produces an explicit plan for a request before any action."""
 
-from baml_client import b
+from pathlib import Path
+
+import mlflow
+
+from {{ project_name }}.llm import LLM
 
 from . import ToolResult
 
+_PLANNING_PROMPT = (Path(__file__).parent.parent / "prompts" / "planning.md").read_text()
 
-def plan(request: str) -> ToolResult:
+
+@mlflow.trace(span_type="CHAIN")
+def plan(request: str, llm: LLM) -> ToolResult:
     """Produce a plan for the given request before any action is taken.
 
-    Delegates to the BAML `Plan` function (see `baml_src/{{ project_name }}.baml`).
     Returns a ToolResult whose data is the plan text in the format defined by
-    `prompts/planning.md`.
+    `prompts/planning.md`. The plan is advisory: the act step receives it as
+    context, and the reviewer checks the draft against it.
     """
     try:
-        result = b.Plan(request=request)
-        return ToolResult(success=True, data=result.plan)
+        return ToolResult(success=True, data=llm.complete(_PLANNING_PROMPT, request))
     except Exception as e:
         return ToolResult(success=False, data=None, error=str(e))

@@ -1,26 +1,142 @@
-"""Tests for {{ project_name }}."""
+"""Tests for {{ project_name }} — offline, with a scripted fake OpenAI client."""
 
-from unittest.mock import MagicMock, patch
+import json
+from types import SimpleNamespace
 
-from {{ project_name }}.tools import discover_tools
+from {{ project_name }}.agent import INCOMPLETE, REFUSAL, UNVERIFIED, run_detailed
+from {{ project_name }}.config import Settings
+from {{ project_name }}.llm import LLM
+from {{ project_name }}.tools import Tool, ToolResult, discover_tools
+
+
+class FakeCompletions:
+    """Returns scripted responses in order and records every request."""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    def create(self, **params):
+        # Snapshot the message list: the agent keeps appending to it.
+        self.requests.append({**params, "messages": list(params.get("messages", []))})
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def completion(content=None, tool_calls=None, finish_reason="stop", refusal=None):
+    message = SimpleNamespace(content=content, tool_calls=tool_calls, refusal=refusal)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)])
+
+
+def text(value):
+    return completion(content=value)
+
+
+def tool_call(name, arguments, call_id="call_1"):
+    function = SimpleNamespace(name=name, arguments=json.dumps(arguments))
+    return completion(
+        tool_calls=[SimpleNamespace(id=call_id, type="function", function=function)],
+        finish_reason="tool_calls",
+    )
+
+
+def verdict(verdict, rewrite="", issues=()):
+    payload = {"verdict": verdict, "issues": list(issues), "rewrite": rewrite}
+    return text(json.dumps(payload))
+
+
+def make_llm(*responses, **settings):
+    fake = FakeCompletions(responses)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=fake))
+    return LLM(Settings(**settings), client=client), fake
 
 
 def test_tools_discovered():
-    """Tools are discoverable from the tools/ directory."""
     tools = discover_tools()
-    assert isinstance(tools, dict)
+    assert "example_tool" in tools
+    # Imported names (ToolResult) and control modules are not tools.
+    assert not {"ToolResult", "plan", "review"} & tools.keys()
 
 
-def test_agent_runs():
-    """Smoke test — agent runs without error (mocked OpenAI client)."""
-    mock_choice = MagicMock()
-    mock_choice.message.content = "test output"
-    mock_response = MagicMock()
-    mock_response.choices = [mock_choice]
+def test_tool_validates_arguments_and_never_raises():
+    def explode(n: int) -> ToolResult:
+        """Always fails."""
+        raise RuntimeError("boom")
 
-    with patch("{{ project_name }}.agent._client") as mock_client:
-        mock_client.chat.completions.create.return_value = mock_response
-        from {{ project_name }}.agent import run
-        result = run("test input")
+    tool = Tool.from_function(explode)
+    assert tool.parameters["required"] == ["n"]
+    assert "invalid arguments" in tool({}).error
+    assert tool({"n": 1}).error == "RuntimeError: boom"
 
-    assert result == "test output"
+
+def test_runs_tools_then_returns_accepted_draft():
+    llm, fake = make_llm(
+        text("GOAL: ..."),  # plan
+        tool_call("example_tool", {"param": "x"}),  # act
+        text("final answer"),  # act, after the tool result
+        verdict("accept"),  # review
+    )
+
+    result = run_detailed("do the thing", llm=llm)
+
+    assert (result.output, result.verdict) == ("final answer", "accept")
+    assert [c.name for c in result.tool_calls] == ["example_tool"]
+    tool_message = fake.requests[2]["messages"][-1]
+    assert tool_message == {"role": "tool", "tool_call_id": "call_1", "content": "processed: x"}
+    assert fake.requests[1]["tools"][0]["function"]["name"] == "example_tool"
+    assert fake.requests[3]["response_format"]["json_schema"]["strict"] is True
+
+
+def test_malformed_tool_arguments_are_reported_to_the_model():
+    function = SimpleNamespace(name="example_tool", arguments="{not json")
+    bad_call = completion(
+        tool_calls=[SimpleNamespace(id="call_1", type="function", function=function)],
+        finish_reason="tool_calls",
+    )
+    llm, fake = make_llm(text("plan"), bad_call, text("answer"), verdict("accept"))
+    result = run_detailed("x", llm=llm)
+    assert "not valid JSON" in result.tool_calls[0].result.error
+    assert fake.requests[2]["messages"][-1]["content"].startswith("Error:")
+
+
+def test_revise_returns_the_rewrite():
+    llm, _ = make_llm(text("plan"), text("draft"), verdict("revise", rewrite="fixed"))
+    assert run_detailed("x", llm=llm).output == "fixed"
+
+
+def test_reject_withholds_the_draft():
+    llm, _ = make_llm(text("plan"), text("draft"), verdict("reject", issues=["unsafe"]))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.issues) == (REFUSAL, ["unsafe"])
+
+
+def test_failed_review_fails_closed():
+    llm, _ = make_llm(text("plan"), text("draft"), RuntimeError("API down"))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (UNVERIFIED, "unverified")
+
+
+def test_model_refusal_is_returned_as_refusal():
+    llm, _ = make_llm(text("plan"), completion(refusal="I can't help with that."))
+    assert run_detailed("x", llm=llm).verdict == "refused"
+
+
+def test_step_limit_stops_the_loop():
+    looping = tool_call("example_tool", {"param": "x"})
+    llm, fake = make_llm(text("plan"), looping, looping, max_steps=2)
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (INCOMPLETE, "incomplete")
+    assert len(fake.requests) == 3  # plan + 2 act steps; no review
+
+
+def test_optional_params_are_only_sent_when_set():
+    llm, fake = make_llm(text("hi"))
+    llm.complete("system", "prompt")
+    assert not {"reasoning_effort", "max_completion_tokens"} & fake.requests[0].keys()
+
+    llm, fake = make_llm(text("hi"), effort="low", max_tokens=500)
+    llm.complete("system", "prompt")
+    assert fake.requests[0]["reasoning_effort"] == "low"
+    assert fake.requests[0]["max_completion_tokens"] == 500

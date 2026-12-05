@@ -1,13 +1,18 @@
 [project]
 name = "{{ project_name }}"
 version = "0.1.0"
-description = "{{ description }}"
+description = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
 requires-python = ">={{ python_version }}"
 dependencies = [
-    "anthropic",
-    "mlflow",
+    "anthropic>=1.9",
+    "mlflow>=3.1",
     "databricks-sdk",
+    "pydantic>=2.7",
 ]
+
+[project.scripts]
+# `uv run agent "<request>"` locally; the DAB job's python_wheel_task entry point.
+agent = "{{ project_name }}.agent:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -25,6 +30,7 @@ python-version = "{{ python_version }}"
 [tool.ruff]
 target-version = "py{{ python_version | replace('.', '') }}"
 line-length = 99
+src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

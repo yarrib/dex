@@ -1,0 +1,114 @@
+"""BAML adapter — the only module that calls the model.
+
+The typed functions live in `baml_src/agent.baml` (`Complete`, `NextStep`,
+`ReviewDraft`), and the model client and retry policy in
+`baml_src/clients.baml`. Prose instructions come from `prompts/*.md` and are
+passed in. After editing `baml_src/`, run `uv run baml-cli generate` to
+refresh `baml_client/`.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import mlflow
+from baml_py import ClientRegistry
+
+from {{ project_name }}.baml_client import b
+from {{ project_name }}.baml_client.types import FinalAnswer, Review
+from {{ project_name }}.config import Settings
+from {{ project_name }}.tools import Tool, ToolCall, call_tool, format_trace
+
+
+def autolog() -> None:
+    """No-op: MLflow has no BAML autolog, so `LLM` records each call as an LLM span."""
+
+
+@dataclass
+class ActResult:
+    """Outcome of the tool-use loop."""
+
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    stop_reason: str = "end_turn"
+    """`end_turn` or `max_steps` (loop budget spent)."""
+
+
+class LLM:
+    """Runs BAML functions with the agent's settings, tracing each call."""
+
+    def __init__(self, settings: Settings, client: Any | None = None):
+        self.settings = settings
+        self._client = client
+
+    @property
+    def client(self) -> Any:
+        if self._client is None:
+            model = self.settings.model
+            self._client = b.with_options(client_registry=_registry(model)) if model else b
+        return self._client
+
+    def complete(self, system: str, prompt: str) -> str:
+        """Plain-text answer (`Complete`)."""
+        return self._call("Complete", instructions=system, prompt=prompt)
+
+    def review(
+        self, instructions: str, request: str, plan: str, tool_trace: str, draft: str
+    ) -> Review:
+        """Typed verdict on a draft (`ReviewDraft`)."""
+        return self._call(
+            "ReviewDraft",
+            instructions=instructions,
+            request=request,
+            plan=plan,
+            tool_trace=tool_trace,
+            draft=draft,
+        )
+
+    def act(self, system: str, prompt: str, tools: dict[str, Tool]) -> ActResult:
+        """Run the tool-use loop until the model answers or `max_steps` is spent."""
+        catalog = "\n".join(
+            f"- {t.name}: {t.description}\n  arguments: {json.dumps(t.parameters)}"
+            for t in tools.values()
+        )
+        calls: list[ToolCall] = []
+
+        for _ in range(self.settings.max_steps):
+            step = self._call(
+                "NextStep",
+                instructions=system,
+                request=prompt,
+                tools=catalog or "(no tools available)",
+                history=format_trace(calls),
+            )
+            if isinstance(step, FinalAnswer):
+                return ActResult(text=step.answer, tool_calls=calls)
+            with mlflow.start_span(name=step.tool, span_type="TOOL") as span:
+                span.set_inputs(step.arguments)
+                call = call_tool(tools, step.tool, step.arguments)
+                span.set_outputs(call.result.to_content())
+            calls.append(call)
+
+        return ActResult(text="", tool_calls=calls, stop_reason="max_steps")
+
+    def _call(self, function: str, **arguments: Any) -> Any:
+        with mlflow.start_span(name=function, span_type="LLM") as span:
+            span.set_inputs(arguments)
+            result = getattr(self.client, function)(**arguments)
+            span.set_outputs(result.model_dump() if hasattr(result, "model_dump") else result)
+            return result
+
+
+def _registry(model: str) -> ClientRegistry:
+    """A client registry whose primary client is `provider/model` (from AGENT_MODEL)."""
+    provider, _, name = model.partition("/")
+    if not name:
+        raise ValueError(f"AGENT_MODEL must look like 'provider/model', got {model!r}")
+    registry = ClientRegistry()
+    registry.add_llm_client(
+        name="Override", provider=provider, options={"model": name}, retry_policy="Standard"
+    )
+    registry.set_primary("Override")
+    return registry

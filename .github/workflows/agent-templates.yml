@@ -1,0 +1,56 @@
+name: Agent templates
+
+# Scaffold every agent-* template variant and run the generated project's own
+# checks (uv sync, ruff, pytest — offline, no API keys). Only runs when the
+# agent templates or the code that renders them change.
+on:
+  pull_request:
+    paths:
+      - "templates/agent-*/**"
+      - "crates/dex-core/src/scaffold.rs"
+      - "crates/dex-core/src/template/**"
+      - "crates/dex-cli/src/commands/init.rs"
+      - "crates/dex-cli/src/commands/agent.rs"
+      - "scripts/check-agent-templates.sh"
+      - ".github/workflows/agent-templates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "templates/agent-*/**"
+      - "scripts/check-agent-templates.sh"
+
+jobs:
+  generated-projects:
+    name: Generated projects (${{ matrix.template }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [agent-anthropic, agent-openai, agent-baml]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build dex
+        run: cargo build
+
+      - name: Scaffold and check the generated project
+        run: scripts/check-agent-templates.sh ${{ matrix.template }}

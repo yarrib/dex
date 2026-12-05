@@ -438,17 +438,23 @@ API (gated on the `ai_tools` multi-select variable):
 
 ### 8.4. Framework Differences
 
-All three templates now share the plan → act → review loop and a `tools/`
-directory containing `planner.py` and `reviewer.py` control modules. The SDK
-differs in how the primary model is called:
+The three standard templates share `agent.py` (plan → act → review → gate),
+the tool layer, prompts, evals, and DAB resources byte-for-byte (an
+integration test enforces it). The SDK only changes `llm.py`, `config.py`,
+and the SDK's tests:
 
 | | `agent-anthropic` | `agent-openai` | `agent-baml` |
 |---|---|---|---|
-| SDK | `anthropic` | `openai` | `baml-py` |
-| Primary call | `client.messages.create()` | `client.chat.completions.create()` | `b.RunAgent(input=...)` |
-| Prompt location | `prompts/system.md` | `prompts/system.md` | `baml_src/*.baml` (plus `prompts/` for planner/reviewer) |
-| Output schema | untyped string | untyped string | typed via BAML class |
-| Planner/Reviewer | direct SDK calls | direct SDK calls | typed BAML functions (`b.Plan`, `b.Review`) |
+| Package | `anthropic` | `openai` | `baml-py` (pinned to the generator) |
+| Model (`AGENT_MODEL`) | `claude-opus-5-5` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure / Databricks / compatible servers | `baml_src/clients.baml`, or `provider/model` |
+| Tool loop | `messages.create` + `tool_use` blocks | `chat.completions` + `tool_calls` | `NextStep -> ToolCall \| FinalAnswer` |
+| Structured output | `output_config.format` JSON schema | strict `json_schema` response format | typed BAML functions |
+| Tracing | `mlflow.anthropic.autolog()` | `mlflow.openai.autolog()` | `LLM` span per BAML call |
+| Test double | fake `messages` client | fake `chat.completions` client | fake `b` + `b.parse` schema checks |
+
+The review verdict is enforced and fails closed; the `agent` console script is
+the DAB job's entry point; the serving resource is generated only when
+`deploy_target = "serving_endpoint"`.
 
 ### 8.4.1. Durable Agent Template (`agent-dbos`)
 

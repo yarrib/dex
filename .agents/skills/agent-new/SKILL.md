@@ -3,33 +3,30 @@ name: agent-new
 description: Scaffold a new AI agent using `dex agent new`
 ---
 
-Scaffold a new AI agent using `dex agent new`.
+Scaffold a new AI agent project with `dex agent new` (a wrapper over
+`dex init --template agent-<sdk>`).
 
 Usage:
 ```bash
-dex agent new --name "My Agent" --dir /path/to/agent
+dex agent new                                        # prompts for SDK and variables
+dex agent new --sdk anthropic --dir ./my_agent       # anthropic | openai | baml
+dex agent new --sdk openai --runtime durable --dir ./durable_agent   # agent-dbos
+dex agent new --sdk openai --no-prompt --dir ./ci_agent              # all defaults
 ```
 
-With AI-generated system prompt and CLAUDE.md:
+Standard runtime (`agent-anthropic` / `agent-openai` / `agent-baml`) generates:
+- `src/<pkg>/agent.py` — plan → act (tool loop) → review → gate
+- `src/<pkg>/llm.py` — the only SDK-specific module; `config.py` — `AGENT_*` env settings
+- `src/<pkg>/tools/` — auto-discovered, schema-validated tools
+- `evals/`, offline `tests/`, `databricks.yml` + `resources/`, `AGENTS.md`, `.mcp.json`
+- skills from the `default` and `agent-dev` packs for the chosen `ai_tools`
+
+After scaffolding:
 ```bash
-dex agent new --name "Table Anomaly Monitor" --dir /tmp/my-agent
-# → prompts for description, then calls Claude API to generate system prompt
+cd my_agent && uv sync && uv run pytest     # offline, no API key needed
 ```
 
-Without AI generation (dry run):
-```bash
-dex agent new --name "My Agent" --dir /tmp/my-agent --no-generate
-```
-
-What gets generated:
-- `agent.py` — entry point with `run()` function
-- `databricks.yml` — DABs bundle configuration
-- `CLAUDE.md` — agent-specific instructions for Claude Code
-- `requirements.txt` — Python dependencies
-
-Notes:
-- Agent names are slugified for the directory/package name. Spaces → underscores.
-- `--no-generate` skips the Claude API call and writes placeholder content.
-- Known issue: hyphenated slugs produce invalid Python package names (bug-fix branch).
-- Known issue: `system_prompt` and `claude_md` are generated in Rust but not yet
-  surfaced through the PyO3 binding (bug-fix branch).
+When changing the agent templates themselves, keep the SDK-neutral files
+identical across `templates/agent-{anthropic,openai,baml}` (an integration test
+enforces it) and run `scripts/check-agent-templates.sh` to lint and test every
+generated variant.
