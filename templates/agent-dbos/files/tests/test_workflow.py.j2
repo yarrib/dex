@@ -70,7 +70,14 @@ def test_tool_call_round_trip_is_one_llm_call_per_turn(launch_runtime, env, echo
     assert sum(n.endswith("call_model") for n in names) == 2
     assert sum(n.endswith("run_tool") for n in names) == 1
     kinds = [event["kind"] for _, event in read_events(run_id)]
-    assert kinds == ["started", "turn", "tool_result", "turn", "finished"]
+    assert kinds == [
+        "started",{% if decision_backend != 'none' %}
+        "triage",{% endif %}
+        "turn",
+        "tool_result",
+        "turn",
+        "finished",
+    ]
 
 
 def test_turn_budget_is_enforced(launch_runtime, env, echo_tool):

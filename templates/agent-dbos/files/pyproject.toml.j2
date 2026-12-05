@@ -11,7 +11,10 @@ dependencies = [
 {%- if llm_sdk == 'openai' %}
     "openai>=1.40",
 {%- else %}
-    "anthropic>=0.40",
+    "anthropic>=1.9",
+{%- endif %}
+{%- if decision_backend == 'jev' %}
+    "typesafe-sdk>=0.7",
 {%- endif %}
 {%- if include_api %}
     "fastapi>=0.110",

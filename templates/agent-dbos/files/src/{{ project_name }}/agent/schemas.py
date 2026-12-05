@@ -42,6 +42,8 @@ class Decision(BaseModel):
 
 
 class RunResult(BaseModel):
-    status: Literal["completed", "rejected", "turn_budget_exceeded"] = "completed"
+    status: Literal["completed", "rejected", "turn_budget_exceeded", "refused", "clarify"] = (
+        "completed"
+    )
     output: str = ""
     turns: int = 0

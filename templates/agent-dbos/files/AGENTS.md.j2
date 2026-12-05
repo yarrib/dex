@@ -68,6 +68,28 @@ The `durable-workflows` skill repeats these for assistants that load skills.
 | Run evals | `uv run python evals/runner.py` |
 | Rerun from a step | `{{ project_name }} replay <run_id> --from-step N` |
 
+{%- if decision_backend != 'none' %}
+## Decision layer
+
+Before the loop starts, the `triage` step (`steps/triage.py`) asks the
+decision model the typed questions in `decisions/questions.toml` — route,
+side effects, risk — and `gate()` can stop the run as `refused` or `clarify`
+without a single model turn. Like every step, its answers are checkpointed:
+a recovered run keeps its decisions instead of asking again.
+
+- **Questions** use Jev's primitives: `choice`, `noul` (yes/no as P(yes)),
+  `score`. Option descriptions are what the model judges against.
+- **`jev` backend** ([TypeSafe Jev](https://docs.typesafe.ai), needs
+  `TYPESAFE_API_KEY`): answers below `confidence_threshold` are re-asked of the
+  LLM in `LLM_MODEL`, which also takes over if Jev is unreachable.
+- **`llm` backend** — the same questions answered by `LLM_MODEL` with a
+  probability per option. No extra account, but uncalibrated: tune thresholds
+  on labelled examples.
+- Side effects stay guarded per tool by human approval (`needs_approval`), so
+  `gate()` uses only `route`; `side_effects` and `risk` are recorded in the
+  `triage` event for your own policies.
+
+{% endif -%}
 ## Queue
 
 `MAX_CONCURRENT_RUNS` ({{ max_concurrent_runs }} by default) caps runs executing at once; `MAX_RUNS_PER_MINUTE` throttles run starts. Surplus runs wait in `ENQUEUED`.

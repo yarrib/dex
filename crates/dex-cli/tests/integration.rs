@@ -1459,3 +1459,85 @@ fn standard_agent_templates_share_identical_sdk_neutral_files() {
         }
     }
 }
+
+// --- decision layer ---
+
+#[test]
+fn agent_new_decisions_flag_adds_the_decision_layer_to_every_agent_template() {
+    let base = tempfile::tempdir().unwrap();
+    let runs: [(&str, &[&str]); 4] = [
+        ("anthropic", &["--sdk", "anthropic"]),
+        ("openai", &["--sdk", "openai"]),
+        ("baml", &["--sdk", "baml"]),
+        ("dbos", &["--sdk", "openai", "--runtime", "durable"]),
+    ];
+    for (label, flags) in runs {
+        for (backend, needs_typesafe) in [("jev", true), ("llm", false)] {
+            let name = format!("{label}_{backend}");
+            let mut args = flags.to_vec();
+            args.extend(["--decisions", backend]);
+            let dir = agent_new(base.path(), &name, &args);
+            let decisions = dir.join("src").join(&name).join("decisions");
+            for file in ["__init__.py", "jev.py", "llm.py", "questions.toml"] {
+                assert!(decisions.join(file).is_file(), "{name}: missing {file}");
+            }
+            let questions = std::fs::read_to_string(decisions.join("questions.toml")).unwrap();
+            assert!(
+                questions.contains(&format!("backend = \"{backend}\"")),
+                "{name}"
+            );
+            let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+            assert_eq!(pyproject.contains("typesafe-sdk"), needs_typesafe, "{name}");
+            assert!(dir.join("tests/test_decisions.py").is_file(), "{name}");
+        }
+        // Off by default.
+        let name = format!("{label}_default");
+        let dir = agent_new(base.path(), &name, flags);
+        assert!(
+            !dir.join("src").join(&name).join("decisions").exists(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn mcp_scaffold_agent_passes_decision_backend_through() {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("dbosdecide");
+    let req = format!(
+        r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","runtime":"durable","dir":"{}","variables":{{"project_name":"dbosdecide","decision_backend":"jev","ai_tools":"generic"}}}}}}}}"#,
+        project_dir.display()
+    );
+    let responses = mcp_call(&format!("{req}\n"));
+    let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
+    assert!(!is_error, "scaffold_agent returned error: {responses:?}");
+    assert!(project_dir.join("src/dbosdecide/steps/triage.py").is_file());
+}
+
+/// The decision layer is shared verbatim across every agent template; only the
+/// LLM backend's wiring differs (and BAML answers through its own `Decide`).
+#[test]
+fn agent_templates_share_identical_decision_layer_files() {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    let read = |template: &str, rel: &str| {
+        std::fs::read_to_string(templates.join(template).join("files").join(rel))
+            .unwrap_or_else(|e| panic!("{template}/{rel}: {e}"))
+    };
+    let all = ["agent-openai", "agent-baml", "agent-dbos"];
+    for rel in [
+        "src/{{ project_name }}/decisions/__init__.py.j2",
+        "src/{{ project_name }}/decisions/jev.py.j2",
+        "src/{{ project_name }}/decisions/questions.toml.j2",
+    ] {
+        let expected = read("agent-anthropic", rel);
+        for template in all {
+            assert!(
+                read(template, rel) == expected,
+                "{template}/{rel} has drifted"
+            );
+        }
+    }
+    let rel = "src/{{ project_name }}/decisions/llm.py.j2";
+    assert!(read("agent-openai", rel) == read("agent-anthropic", rel));
+    assert!(read("agent-openai", "src/{{ project_name }}/agent.py.j2").contains("_triage_gate"));
+}

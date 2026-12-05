@@ -34,6 +34,20 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     return values
 
 
+{% if decision_backend != 'none' -%}
+@pytest.fixture(autouse=True)
+def _triage_proceeds() -> Iterator[None]:
+    """Triage answers "proceed" unless a test installs another decider."""
+    from {{ project_name }}.steps.triage import set_decider
+
+    from tests.fake_llm import triage_answers
+
+    set_decider(triage_answers("proceed"))
+    yield
+    set_decider(None)
+
+
+{% endif -%}
 @pytest.fixture
 def launch_runtime(
     env: dict[str, str], monkeypatch: pytest.MonkeyPatch

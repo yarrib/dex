@@ -340,7 +340,7 @@ fn handle_tools_list(id: &Value) -> Value {
                             },
                             "variables": {
                                 "type": "object",
-                                "description": "Variable values keyed by name (project_name, description, trigger, ai_tools, etc.). Call get_template_variables with template='agent-<sdk>' to see the full list. Missing variables use their defaults."
+                                "description": "Variable values keyed by name (project_name, description, trigger, ai_tools, decision_backend, etc.). Set decision_backend to 'jev' (TypeSafe Jev, escalating unsure answers to the LLM) or 'llm' (Jev-like, on the agent's own model) to add a typed decision layer; default 'none'. Call get_template_variables with template='agent-<sdk>' (or 'agent-dbos') to see the full list. Missing variables use their defaults."
                             }
                         },
                         "required": ["sdk", "dir"]

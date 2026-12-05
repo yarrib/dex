@@ -1,0 +1,211 @@
+"""Tests for the decision layer — offline, with fake backends."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from dbos import DBOS
+
+from {{ project_name }}.decisions import (
+    Answer,
+    DecisionError,
+    Question,
+    decide,
+    distribution_answer,
+    load,
+    noul_answer,
+)
+from {{ project_name }}.decisions.llm import LLMBackend, normalize, schema
+from {{ project_name }}.steps.llm import set_backend
+from {{ project_name }}.steps.triage import set_decider
+from {{ project_name }}.workflows.agent_run import agent_run
+
+from tests.fake_llm import FakeLLM, llm_turns, triage_answers
+
+
+class FakeBackend:
+    def __init__(self, name, confidence=0.9, fail=False):
+        self.name = name
+        self.confidence = confidence
+        self.fail = fail
+        self.asked = []
+
+    def answer(self, state, questions):
+        self.asked.append([q.name for q in questions])
+        if self.fail:
+            raise DecisionError("unreachable")
+        return {
+            q.name: Answer(q.name, q.kind, q.options[0], self.confidence, {}, self.name)
+            for q in questions
+        }
+
+
+def test_questions_toml_loads_and_has_triage():
+    config = load()
+    kinds = {q.name: q.kind for q in config.sets["triage"]}
+    assert kinds == {"route": "choice", "side_effects": "noul", "risk": "score"}
+
+
+def test_invalid_questions_are_rejected(tmp_path):
+    bad = tmp_path / "questions.toml"
+    bad.write_text('[s.q]\ntype = "choice"\ninstructions = "?"\n[s.q.criteria]\nonly = "one"\n')
+    with pytest.raises(ValueError, match="at least two options"):
+        load(bad)
+
+
+def test_env_overrides_backend(monkeypatch):
+    monkeypatch.setenv("DECISION_BACKEND", "llm")
+    monkeypatch.setenv("DECISION_THRESHOLD", "0.42")
+    settings = load().settings
+    assert (settings.backend, settings.confidence_threshold) == ("llm", 0.42)
+
+
+def test_noul_confidence_is_margin_past_threshold():
+    q = Question("q", "noul", "?")
+    assert noul_answer(q, 1.0, 0.5, "x").confidence == 1.0
+    yes = noul_answer(q, 0.8, 0.75, "x")
+    assert yes.value is True and yes.confidence == pytest.approx(0.2)
+    no = noul_answer(q, 0.25, 0.5, "x")
+    assert no.value is False and no.confidence == pytest.approx(0.5)
+
+
+def test_score_value_is_the_expected_level():
+    q = Question("q", "score", "?", ["low", "mid", "high"])
+    answer = distribution_answer(q, {"0": 0.1, "1": 0.2, "2": 0.7}, "x")
+    assert answer.value == pytest.approx(1.6)
+    assert answer.confidence == pytest.approx(0.7)
+
+
+def test_low_confidence_answers_escalate(monkeypatch):
+    monkeypatch.setenv("DECISION_BACKEND", "jev")
+    jev, llm = FakeBackend("jev", confidence=0.1), FakeBackend("llm")
+    answers = decide("triage", "hello", backends={"jev": jev, "llm": llm})
+    assert all(a.escalated and a.backend == "llm" for a in answers.values())
+    assert llm.asked == [["route", "side_effects", "risk"]]
+
+
+def test_confident_answers_do_not_escalate(monkeypatch):
+    monkeypatch.setenv("DECISION_BACKEND", "jev")
+    llm = FakeBackend("llm")
+    answers = decide("triage", "hello", backends={"jev": FakeBackend("jev"), "llm": llm})
+    assert not any(a.escalated for a in answers.values())
+    assert llm.asked == []
+
+
+def test_failed_escalation_keeps_the_unsure_answers(monkeypatch):
+    monkeypatch.setenv("DECISION_BACKEND", "jev")
+    backends = {"jev": FakeBackend("jev", confidence=0.1), "llm": FakeBackend("llm", fail=True)}
+    answers = decide("triage", "hello", backends=backends)
+    assert {(a.backend, a.escalated) for a in answers.values()} == {("jev", False)}
+
+
+def test_backend_error_escalates_everything(monkeypatch):
+    monkeypatch.setenv("DECISION_BACKEND", "jev")
+    backends = {"jev": FakeBackend("jev", fail=True), "llm": FakeBackend("llm")}
+    answers = decide("triage", "hello", backends=backends)
+    assert {a.backend for a in answers.values()} == {"llm"}
+
+
+def test_unknown_question_set_is_an_error():
+    with pytest.raises(KeyError):
+        decide("no_such_set", "hello", backends={})
+
+
+class FakeStructuredLLM:
+    def __init__(self, data):
+        self.data = data
+        self.schemas = []
+
+    def structured(self, system, prompt, schema, name):
+        self.schemas.append(schema)
+        return self.data
+
+
+def test_llm_backend_derives_answers_from_probabilities():
+    questions = load().sets["triage"]
+    llm = FakeStructuredLLM(
+        {
+            "route": {"proceed": 3, "clarify": 1, "refuse": 0},  # normalized to 0.75/0.25/0
+            "side_effects": {"yes": 0.1, "no": 0.9},
+            "risk": {"0": 0.8, "1": 0.2, "2": 0.0},
+        }
+    )
+    answers = LLMBackend(llm, noul_threshold=0.5).answer("read the docs", questions)
+    assert answers["route"].value == "proceed"
+    assert answers["route"].confidence == pytest.approx(0.75)
+    assert answers["side_effects"].value is False
+    assert answers["risk"].value == pytest.approx(0.2)
+    # Strict schema: every question and option is required, nothing else allowed.
+    route_schema = llm.schemas[0]["properties"]["route"]
+    assert route_schema["required"] == ["proceed", "clarify", "refuse"]
+    assert route_schema["additionalProperties"] is False
+
+
+def test_jev_backend_maps_sdk_answers():
+    """Round-trips through the real typesafe-sdk client with a mocked HTTP transport."""
+    typesafe_sdk = pytest.importorskip("typesafe_sdk")
+    httpx2 = pytest.importorskip("httpx2")
+    from {{ project_name }}.decisions.jev import JevBackend
+
+    def handler(request):
+        sent = json.loads(request.content)["questions"]
+        assert sent["side_effects"]["criteria"]["true"].startswith("It asks")
+        answers = {
+            "route": {
+                "type": "choice",
+                "choice": "proceed",
+                "confidence": 0.9,
+                "probabilities": {"proceed": 0.9, "clarify": 0.05, "refuse": 0.05},
+            },
+            "side_effects": {"type": "noul", "noul": 0.2},
+            "risk": {
+                "type": "score",
+                "score": 0.3,
+                "confidence": 0.8,
+                "legend": {"0": "a", "1": "b", "2": "c"},
+                "probabilities": {"0": 0.75, "1": 0.2, "2": 0.05},
+            },
+        }
+        usage = {"input_tokens": 1, "output_tokens": 1}
+        return httpx2.Response(200, json={"model": "jev", "usage": usage, "answers": answers})
+
+    backend = JevBackend(model="jev-latest", noul_threshold=0.5)
+    backend._client = typesafe_sdk.TypeSafeClient(
+        api_key="test", transport=httpx2.MockTransport(handler)
+    )
+    answers = backend.answer({"request": "hi"}, load().sets["triage"])
+    assert answers["route"].value == "proceed"
+    assert answers["side_effects"].value is False
+    assert answers["side_effects"].confidence == pytest.approx(0.6)
+    assert answers["risk"].probabilities["0"] == 0.75
+
+
+def test_normalize_handles_garbage():
+    assert normalize({"a": -1, "b": 0}, ["a", "b"]) == {"a": 0.5, "b": 0.5}
+    assert schema([Question("q", "noul", "?")])["required"] == ["q"]
+
+
+@pytest.mark.parametrize(("route", "status"), [("refuse", "refused"), ("clarify", "clarify")])
+def test_triage_stops_the_run_before_any_model_turn(launch_runtime, env, route, status):
+    launch_runtime()
+    set_decider(triage_answers(route))
+    set_backend(FakeLLM([], log_path=env["LLM_LOG"]))
+
+    result = DBOS.start_workflow(agent_run, "hello").get_result()
+
+    assert result["status"] == status
+    assert llm_turns(env["LLM_LOG"]) == []
+
+
+def test_proceed_runs_the_loop_with_triage_recorded_as_a_step(launch_runtime, env):
+    from {{ project_name }}.agent.schemas import Completion
+
+    launch_runtime()  # triage answers "proceed" by default in tests
+    set_backend(FakeLLM([Completion(text="done")], log_path=env["LLM_LOG"]))
+
+    handle = DBOS.start_workflow(agent_run, "hello")
+
+    assert handle.get_result()["status"] == "completed"
+    steps = [s["function_name"] for s in DBOS.list_workflow_steps(handle.workflow_id)]
+    assert any(name.endswith("triage") for name in steps)
