@@ -81,7 +81,7 @@ that waits on a human. For a single-shot agent, use `agent-openai` / `agent-anth
 |---|---|---|---|
 | `project_name` | string | *(dir name)* | Package and app name (`^[a-z][a-z0-9_]*$`) |
 | `description` | string | — | One-line purpose (README, AGENTS.md, system prompt) |
-| `llm_sdk` | choice | `openai` | Client used inside the model step (`openai`, `anthropic`) |
+| `llm_sdk` | choice | `openai` | Client used inside the model step (`openai`, `anthropic`, `pydantic_ai` — any provider via a `provider:model` `LLM_MODEL`) |
 | `database` | choice | `postgres` | DBOS system database (`postgres` → compose file; `lakebase` → OAuth-token engine) |
 | `include_hitl` | bool | `true` | Approval step (`DBOS.recv`), inbox endpoints, `approve`/`reject` commands |
 | `include_api` | bool | `true` | FastAPI service with SSE; `false` gives a CLI-only queue worker |

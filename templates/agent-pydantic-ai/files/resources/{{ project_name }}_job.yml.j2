@@ -1,0 +1,27 @@
+resources:
+  jobs:
+    {{ project_name }}:
+      name: {{ project_name }}
+{%- if trigger == "schedule" %}
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+{%- endif %}
+      parameters:
+        - name: request
+          default: ""
+      tasks:
+        - task_key: run_agent
+          python_wheel_task:
+            package_name: {{ project_name }}
+            entry_point: agent
+            parameters:
+              - "{{ '{{job.parameters.request}}' }}"
+          environment_key: default
+      # Serverless compute; the wheel built by `artifacts` in databricks.yml.
+      environments:
+        - environment_key: default
+          spec:
+            client: "2"
+            dependencies:
+              - ../dist/*.whl

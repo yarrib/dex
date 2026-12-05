@@ -11,7 +11,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 dex="${DEX:-$repo_root/target/debug/dex}"
 templates=("$@")
 if [ ${#templates[@]} -eq 0 ]; then
-  templates=(agent-anthropic agent-openai agent-baml agent-dbos)
+  templates=(agent-anthropic agent-openai agent-baml agent-pydantic-ai agent-dbos)
 fi
 work="$(mktemp -d)"
 if [ "${KEEP:-0}" = 1 ]; then echo "work dir: $work"; else trap 'rm -rf "$work"' EXIT; fi
@@ -22,7 +22,7 @@ for template in "${templates[@]}"; do
   # One variant per value of each choice that changes generated code.
   variants=(default)
   if grep -q '^name = "llm_sdk"' "$manifest"; then
-    variants=(sdk=openai sdk=anthropic)
+    variants=(sdk=openai sdk=anthropic sdk=pydantic_ai)
   fi
   if grep -q '^name = "decision_backend"' "$manifest"; then
     expanded=()

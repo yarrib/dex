@@ -7,7 +7,7 @@ Desktop, or any MCP client out of the box.
 ## Synopsis
 
 ```
-dex agent new [--sdk <anthropic|openai|baml>] [--runtime <standard|durable>]
+dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
               [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
 ```
@@ -18,10 +18,16 @@ choice to the `agent-*` family.
 ## SDK choice
 
 ```bash
-dex agent new --sdk anthropic   # Anthropic SDK (claude-* models)
-dex agent new --sdk openai      # OpenAI SDK (gpt-* models)
-dex agent new --sdk baml        # BAML typed functions (any provider)
+dex agent new --sdk anthropic     # Anthropic SDK (claude-* models)
+dex agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
+dex agent new --sdk baml          # BAML typed functions (any provider)
+dex agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
 ```
+
+With `pydantic-ai`, the provider is part of the model string
+(`AGENT_MODEL=anthropic:claude-opus-5-5`, `openai:gpt-5.5`, …): the review
+verdict is a typed `output_type` that Pydantic AI validates and retries, and
+tests run on its `FunctionModel` with real model requests blocked.
 
 Omit `--sdk` to be prompted.
 
@@ -34,7 +40,8 @@ dex agent new --sdk anthropic --runtime durable  # durable runs on DBOS (agent-d
 
 `--runtime durable` scaffolds the `agent-dbos` template: every model and tool call is a
 checkpointed step, so a crashed or redeployed run resumes instead of restarting, and a run can
-wait days for a human approval. `--sdk` picks the model client (`llm_sdk`); `baml` is not
+wait days for a human approval. `--sdk` picks the model client (`llm_sdk`: `anthropic`, `openai`, or
+`pydantic-ai`, whose `LLM_MODEL` is a `provider:model` string); `baml` is not
 available with the durable runtime. The durable template asks its own questions (database,
 HITL, API, deploy target) — see [built-in templates](../templates/built-in.md#agent-dbos).
 
@@ -131,6 +138,7 @@ created lazily, so `uv run pytest` works offline in a fresh project.
 | `anthropic` | `claude-opus-5-5` | `output_config.format` (JSON schema) | `mlflow.anthropic.autolog()` |
 | `openai` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure OpenAI or Databricks serving endpoints | strict `json_schema` | `mlflow.openai.autolog()` |
 | `baml` | `baml_src/clients.baml`, or a `provider/model` override | typed BAML functions | an `LLM` span per BAML call |
+| `pydantic-ai` | `anthropic:claude-opus-5-5` — any Pydantic AI model string | typed `output_type` (validated + retried) | `mlflow.pydantic_ai.autolog()` |
 
 ## Decision layer (Jev)
 

@@ -168,7 +168,7 @@ def _collect_openai_stream(stream: Any, on_token: Callable[[str], None]) -> Comp
         for _, s in sorted(partial.items())
     ]
     return Completion(text="".join(text), tool_calls=calls)
-{% else %}
+{% elif llm_sdk == 'anthropic' %}
 # --- Anthropic ---
 
 
@@ -236,6 +236,94 @@ def _anthropic_backend(
         ToolCall(id=b.id, name=b.name, arguments=dict(b.input))
         for b in final.content
         if b.type == "tool_use"
+    ]
+    return Completion(text=text, tool_calls=calls)
+{% elif llm_sdk == 'pydantic_ai' %}
+# --- Pydantic AI (any provider: LLM_MODEL is a model string such as
+# "anthropic:claude-opus-5-5" or "openai:gpt-5.5") ---
+
+
+def _to_pydantic_ai_messages(history: list[dict[str, Any]]) -> list[Any]:
+    from pydantic_ai.messages import (
+        ModelRequest,
+        ModelResponse,
+        SystemPromptPart,
+        TextPart,
+        ToolCallPart,
+        ToolReturnPart,
+        UserPromptPart,
+    )
+
+    out: list[Any] = []
+    pending: list[Any] = []  # request parts (system / user / tool results) not yet sent
+    for m in history:
+        if m["role"] == "assistant":
+            if pending:
+                out.append(ModelRequest(parts=pending))
+                pending = []
+            parts: list[Any] = [TextPart(m["content"])] if m.get("content") else []
+            parts += [
+                ToolCallPart(c["name"], c["arguments"], tool_call_id=c["id"])
+                for c in m.get("tool_calls") or []
+            ]
+            out.append(ModelResponse(parts=parts))
+        elif m["role"] == "tool":
+            pending.append(
+                ToolReturnPart(
+                    tool_name=m["name"], content=m["content"], tool_call_id=m["tool_call_id"]
+                )
+            )
+        elif m["role"] == "system":
+            pending.append(SystemPromptPart(m["content"]))
+        else:
+            pending.append(UserPromptPart(m["content"]))
+    if pending:
+        out.append(ModelRequest(parts=pending))
+    return out
+
+
+def _pydantic_ai_backend(
+    history: list[dict[str, Any]],
+    specs: list[dict[str, Any]],
+    on_token: Callable[[str], None],
+) -> Completion:
+    from pydantic_ai.direct import model_request_stream_sync
+    from pydantic_ai.messages import PartDeltaEvent, PartStartEvent, TextPart, TextPartDelta
+    from pydantic_ai.models import ModelRequestParameters
+    from pydantic_ai.tools import ToolDefinition
+
+    params = ModelRequestParameters(
+        function_tools=[
+            ToolDefinition(
+                name=s["name"],
+                description=s["description"],
+                parameters_json_schema=s["parameters"],
+            )
+            for s in specs
+        ]
+    )
+    with model_request_stream_sync(
+        get_settings().llm_model,
+        _to_pydantic_ai_messages(history),
+        model_request_parameters=params,
+    ) as stream:
+        for event in stream:
+            if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                on_token(event.part.content)
+            elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                on_token(event.delta.content_delta)
+        response = stream.response
+    return _completion_from_pydantic_ai(response)
+
+
+def _completion_from_pydantic_ai(response: Any) -> Completion:
+    from pydantic_ai.messages import TextPart, ToolCallPart
+
+    text = "".join(p.content for p in response.parts if isinstance(p, TextPart))
+    calls = [
+        ToolCall(id=p.tool_call_id, name=p.tool_name, arguments=p.args_as_dict())
+        for p in response.parts
+        if isinstance(p, ToolCallPart)
     ]
     return Completion(text=text, tool_calls=calls)
 {% endif -%}

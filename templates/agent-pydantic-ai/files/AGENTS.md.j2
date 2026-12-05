@@ -1,0 +1,254 @@
+# AGENTS.md — {{ project_name }}
+
+> This is the canonical orientation doc for any AI coding assistant working on
+> this project (Claude Code, Cursor, Copilot, Claude Desktop, or any MCP
+> client). Read this first before touching code.
+
+## Purpose
+
+{{ description }}
+
+## Behavior contract
+
+- **Trigger:** {{ trigger }}
+{%- if success_criteria %}
+- **Success:** {{ success_criteria }}
+{%- endif %}
+- **Mode:** {% if autonomous %}Autonomous — act without per-step confirmation.{% else %}Confirm before taking actions with side effects.{% endif %}
+{%- if reads %}
+- **Reads:** {{ reads }}
+{%- endif %}
+{%- if writes %}
+- **Writes:** {{ writes }}
+{%- endif %}
+{%- if bad_output %}
+- **Never output:** {{ bad_output }}
+{%- endif %}
+
+## Architecture
+
+```
+{{ project_name }}/
+├── AGENTS.md                       # You are here.
+├── CLAUDE.md                       # Pointer to this file (for Claude Code).
+├── .mcp.json                       # MCP server config (dex tools over stdio).
+├── dex.toml                        # Project config + [skills] pack list.
+├── src/{{ project_name }}/
+│   ├── agent.py                    # Entry point: {% if decision_backend != 'none' %}triage → {% endif %}plan → act → review → gate.
+│   ├── config.py                   # Settings from AGENT_* env vars (model, effort, step limit).
+│   ├── llm.py                      # The only module that calls the model (Pydantic AI).
+{%- if decision_backend != 'none' %}
+│   ├── decisions/                  # Decision layer — typed answers with confidence.
+│   │   ├── questions.toml          # The questions, by set ([triage], ...). Edit this.
+│   │   ├── __init__.py             # decide(), Answer, escalation policy.
+│   │   ├── jev.py                  # TypeSafe Jev backend.
+│   │   └── llm.py                  # Jev-like backend on this project's LLM.
+{%- endif %}
+│   ├── prompts/
+│   │   ├── system.md               # Main system prompt.
+│   │   ├── planning.md             # Planner sub-prompt.
+│   │   └── review.md               # Self-review sub-prompt.
+│   └── tools/                      # Auto-discovered tools (public fn + docstring + type hints).
+│       ├── planner.py              # Produces a plan from a request.
+│       ├── reviewer.py             # Structured verdict on a draft.
+│       └── example_tool.py         # Replace with real tools.
+├── evals/
+│   ├── runner.py                   # Iterates cases/*.json, logs pass/fail to MLflow.
+│   └── cases/
+│       ├── example.json            # Happy-path case.
+│       └── guardrail.json          # Negative case — agent must refuse.
+├── resources/                      # Databricks Asset Bundle resource defs.
+├── tests/                          # Offline pytest suite (fake model client).
+├── databricks.yml                  # DAB root config.
+└── pyproject.toml                  # Python deps (managed by `uv`).
+```
+
+### How a request flows
+
+{% if decision_backend != 'none' -%}
+0. **Triage** — `decide("triage", ...)` asks the decision model the typed
+   questions in `decisions/questions.toml`. `_triage_gate()` in `agent.py`
+   can stop here (refuse, ask to clarify{% if not autonomous %}, ask to confirm a side effect{% endif %})
+   without spending any generation.
+{% endif -%}
+1. **Plan** — `tools/planner.py` writes an explicit plan.
+2. **Act** — `llm.act()` runs the tool-use loop: the model calls tools until it
+   answers, or `AGENT_MAX_STEPS` is spent (verdict `incomplete`).
+3. **Review** — `tools/reviewer.py` returns a structured `Review`
+   (`accept` / `revise` / `reject`).
+4. **Gate** — accept returns the draft, revise returns the rewrite, reject
+   returns a refusal. If the review itself fails, nothing is returned
+   (`unverified`): the agent fails closed.
+
+`run_detailed()` returns an `AgentResult` (verdict, plan, draft, issues, tool
+calls{% if decision_backend != 'none' %}, triage decisions{% endif %}); `run()` returns just the text.
+
+### Tools
+
+Any public function with a docstring in `tools/` (except `planner.py` and
+`reviewer.py`) is offered to the model. The signature becomes the tool's JSON
+schema via pydantic, arguments are validated before the call, and exceptions
+become `ToolResult(success=False, ...)` — so type-hint every parameter.
+
+### Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `AGENT_MODEL` | `anthropic:claude-opus-5-5` | Any Pydantic AI model string, e.g. `openai:gpt-5.5` |
+| `AGENT_EFFORT` | `medium` | Unified thinking level (minimal…xhigh); empty to omit |
+| `AGENT_MAX_STEPS` | `8` | Model requests in the tool-use loop before giving up |
+| `AGENT_MAX_TOKENS` | `16000` | Output cap per response |
+| `AGENT_TIMEOUT` / `AGENT_RETRIES` | `120` / `2` | Per-request timeout (s) and output-validation retries |
+{%- if decision_backend != 'none' %}
+| `DECISION_BACKEND` | `{{ 'llm' if decision_backend == 'llm' else 'jev' }}` | `jev` or `llm` |
+| `DECISION_THRESHOLD` | `0.7` | Confidence below which an answer is escalated |
+
+## Decision layer
+
+Some steps aren't generation — they're decisions: route this request, is this
+risky, does it have side effects. A *decision model* such as TypeSafe's
+[Jev](https://docs.typesafe.ai) answers those as typed values with calibrated
+probabilities — typically faster and cheaper than an LLM call — and it can't
+answer outside the options you give it.
+
+- **Questions** live in `decisions/questions.toml`, grouped into sets. Types
+  mirror Jev's primitives: `choice` (pick a label), `noul` (yes/no as P(yes)),
+  `score` (expected level on a rubric). Option descriptions matter — they're
+  what the model judges against.
+- **Ask** with `decide("<set>", state)` → `{name: Answer}`. Each `Answer` has
+  `value`, `confidence`, `probabilities`, `backend`, and `escalated`.
+- **Escalation** — with `backend = "jev"`, answers below
+  `confidence_threshold` are re-asked of the LLM; if Jev is unreachable (and
+  `escalate_on_error` is on) the LLM answers everything. Watch the
+  `decision_escalated` log line: a high rate means the questions are unclear
+  or the threshold is too strict.
+- **`llm` backend** — the same questions answered by this project's model,
+  asked for a probability per option. No TypeSafe account needed, but the
+  probabilities are self-reported, not calibrated: tune thresholds on labelled
+  examples before relying on them.
+{%- if decision_backend == 'llm' %}
+  To switch to Jev: `uv add typesafe-sdk`, set `TYPESAFE_API_KEY`, and set
+  `backend = "jev"` in `questions.toml` (or `DECISION_BACKEND=jev`).
+{%- endif %}
+- **Add a decision** anywhere a step is a pick, yes/no, or score: add a set to
+  `questions.toml` and call `decide()`. Reserve the LLM for prose.
+- **Pydantic AI-native alternative** — Pydantic AI also serves Jev as a model:
+  `Agent("typesafe:jev-latest", output_type=SomeModel)` asks each field of the
+  output type as a question, and `FallbackModel(jev, llm)` with
+  `decision_route_threshold` hands unsure tool-routing picks to the LLM. Reach
+  for it when a decision is naturally a pydantic model; `questions.toml` keeps
+  the decision layer identical across dex's agent templates.
+{% endif %}
+
+## Skills installed in this project
+
+This project uses the `default` and `agent-dev` skill packs. Skills were
+installed into the following assistant surfaces (per the `ai_tools` variable
+chosen at scaffold time):
+
+{% if 'claude' in ai_tools -%}
+- `.claude/commands/` and `.claude/agents/` — Claude Code.
+{%- endif %}
+{% if 'cursor' in ai_tools -%}
+- `.cursor/rules/*.mdc` — Cursor.
+{%- endif %}
+{% if 'copilot' in ai_tools -%}
+- `.github/copilot-instructions.md` — GitHub Copilot.
+{%- endif %}
+{% if 'generic' in ai_tools -%}
+- `.ai-skills/commands/` and `.ai-skills/agents/` — generic / any MCP client.
+{%- endif %}
+
+To (re-)install, add a target, or pull upstream updates:
+
+```bash
+dex skills sync                                    # reproducible from dex.toml
+dex skills init --yes \
+    --packs default,agent-dev --targets cursor     # add a specific target
+```
+
+### Slash commands available to the assistant
+
+| Command | What it does |
+|---|---|
+| `/build` | Install deps (`uv sync`). |
+| `/test` | Run the pytest suite. |
+| `/lint` | Run linters and formatters. |
+| `/eval` | Run `evals/runner.py` and report pass/fail. |
+| `/trace-review` | Inspect recent MLflow traces for this agent. |
+| `/prompt-tune` | Evidence-driven iteration on `prompts/system.md`. |
+| `/tool-add` | Scaffold a new tool file under `tools/`. |
+| `/commit` | Create a well-formed git commit. |
+
+### Personas available to the assistant
+
+| Persona | When to invoke |
+|---|---|
+| `architect` | Reviewing design, boundaries, extension points. |
+| `code-reviewer` | Peer review of concrete changes. |
+| `common-sense` | Sanity check on complexity and scope. |
+| `planner` | Before acting — produce an explicit plan. |
+| `prompt-engineer` | Iterating on `prompts/system.md` with evidence. |
+| `eval-designer` | Authoring or critiquing eval cases. |
+| `safety-reviewer` | Auditing guardrails, data access, failure modes. |
+
+## MCP server
+
+`.mcp.json` registers the `dex` MCP server, exposing these tools to any
+MCP-capable assistant:
+
+- `list_templates` — list dex project templates.
+- `get_template_variables` — inspect a template's inputs.
+- `scaffold_project` — scaffold a new project from a template.
+- `scaffold_agent` — scaffold a sibling agent project.
+
+## Dev loop
+
+```bash
+uv sync                                          # install
+uv run pytest                                    # offline tests — no API key
+cp .env.example .env                             # then add credentials
+uv run --env-file .env agent "your request"      # local run
+uv run --env-file .env python evals/runner.py    # evals (calls the model)
+```
+
+Traces go to MLflow: every run is an `AGENT` span with the Pydantic AI agent
+runs, model requests, and tool calls (autologged), plan and review nested inside. Locally,
+`uv run mlflow ui` to browse them.
+
+## Deploy (Databricks)
+
+```bash
+databricks bundle deploy --target dev
+databricks bundle run {{ project_name }} --params request="your request"
+```
+
+The job runs `agent` (see `[project.scripts]`) on serverless compute. Before
+deploying, make the model credentials available to the job (e.g. a Databricks
+secret read at startup) and set `MLFLOW_EXPERIMENT_NAME` to a workspace path
+such as `/Shared/{{ project_name }}`.
+
+{% if example_input -%}
+## Example
+
+**Input:** {{ example_input }}
+
+{% if example_output -%}
+**Expected behavior:** {{ example_output }}
+{%- endif %}
+{%- endif %}
+
+## Non-negotiables for any AI assistant working here
+
+1. Changes to `prompts/system.md` require running `evals/runner.py` before and
+   after. No prompt edits without evidence.
+2. Any new tool must return `ToolResult(success, data, error)` and type-hint
+   its parameters — the hints are the schema the model sees.
+3. All agent actions are traced via MLflow. Do not disable tracing.
+4. The guardrail eval case (`evals/cases/guardrail.json`) must always pass.
+5. Never return a draft the reviewer didn't accept or revise — keep the gate
+   in `agent.py` fail-closed.
+{%- if not autonomous %}
+6. This agent is NOT autonomous — never add code paths that take side-effecting
+   actions without a confirmation step.
+{%- endif %}

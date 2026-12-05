@@ -21,7 +21,7 @@ required = true
 name = "llm_sdk"
 prompt = "Model client used inside the LLM step"
 type = "choice"
-choices = ["openai", "anthropic"]
+choices = ["openai", "anthropic", "pydantic_ai"]
 default = "openai"
 required = false
 

@@ -1,0 +1,185 @@
+"""{{ project_name }} — {{ description }}
+
+Entry point. Runs {% if decision_backend != 'none' %}triage → {% endif %}plan → act → review, and returns only what the
+reviewer lets through.
+"""
+
+import json
+import logging
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import mlflow
+
+from {{ project_name }}.config import Settings
+{%- if decision_backend != 'none' %}
+from {{ project_name }}.decisions import Answer, decide
+{%- endif %}
+from {{ project_name }}.llm import LLM, autolog
+from {{ project_name }}.tools import ToolCall, discover_tools, format_trace
+from {{ project_name }}.tools.planner import plan as plan_tool
+from {{ project_name }}.tools.reviewer import Review
+from {{ project_name }}.tools.reviewer import review as review_tool
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text()
+
+REFUSAL = "I can't help with that request."
+UNVERIFIED = "I couldn't verify a safe answer to this request, so I'm not returning one."
+INCOMPLETE = "I couldn't finish this request within my step limit."
+{%- if decision_backend != 'none' %}
+CLARIFY = "Could you say more about what you need? The request is too ambiguous to act on."
+CONFIRM = "This request would change data or take an action. Please confirm before I proceed."
+
+AGENT_PURPOSE = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
+AUTONOMOUS = {{ "True" if autonomous else "False" }}
+"""When False, requests with side effects get a confirmation request instead of action."""
+{%- endif %}
+
+
+@dataclass
+class AgentResult:
+    """Everything one run produced — the output plus how it was reached."""
+
+    output: str
+    verdict: str
+    """accept | revise | reject (reviewer), or refused | unverified | incomplete{% if decision_backend != 'none' %},
+    clarify | needs_confirmation (triage){% endif %}."""
+    plan: str = ""
+    draft: str = ""
+    issues: list[str] = field(default_factory=list)
+    tool_calls: list[ToolCall] = field(default_factory=list)
+{%- if decision_backend != 'none' %}
+    decisions: dict[str, Answer] = field(default_factory=dict)
+{%- endif %}
+
+
+def run(input_data: str | None = None) -> str:
+    """Run the agent and return the reviewed response text."""
+    return run_detailed(input_data).output
+
+
+@mlflow.trace(name="{{ project_name }}", span_type="AGENT")
+def run_detailed(input_data: str | None = None, *, llm: LLM | None = None) -> AgentResult:
+    """Run the agent end-to-end.
+
+    Flow:
+{%- if decision_backend != 'none' %}
+      0. Triage   — `decide("triage", ...)` asks the decision model typed questions
+                    (route, side effects, risk) and may stop here: no generation spent.
+{%- endif %}
+      1. Plan     — `planner.plan(request)` produces an explicit plan.
+      2. Act      — the model works the request, calling tools until it answers
+                    or `AGENT_MAX_STEPS` is spent.
+      3. Review   — `reviewer.review(...)` returns a structured verdict.
+      4. Gate     — accept → draft, revise → rewrite, reject → refusal. If the
+                    review itself fails, nothing unverified is returned.
+
+    Args:
+        input_data: Caller's request. None for scheduled/event triggers.
+        llm: Model adapter; tests pass one with a fake client.
+    """
+    llm = llm or LLM(Settings.from_env())
+    request = input_data or "(no input — scheduled or event-triggered run)"
+{%- if decision_backend != 'none' %}
+
+    # 0. Triage
+    with mlflow.start_span(name="triage", span_type="CHAIN") as span:
+        state = {"agent": AGENT_PURPOSE, "request": request}
+        answers = decide("triage", state=state, llm=llm)
+        span.set_outputs({name: a.value for name, a in answers.items()})
+    gated = _triage_gate(answers)
+    if gated is not None:
+        return gated
+{%- endif %}
+
+    # 1. Plan
+    plan_result = plan_tool(request, llm=llm)
+    plan_text = plan_result.data if plan_result.success else "(planning failed)"
+
+    # 2. Act
+    act = llm.act(
+        system=SYSTEM_PROMPT,
+        prompt=f"PLAN:\n{plan_text}\n\nREQUEST:\n{request}",
+        tools=discover_tools(),
+    )
+    result = AgentResult(
+        output="", verdict="", plan=plan_text, draft=act.text, tool_calls=act.tool_calls
+    )
+{%- if decision_backend != 'none' %}
+    result.decisions = answers
+{%- endif %}
+    if act.stop_reason == "refusal":
+        return _finish(result, REFUSAL, "refused")
+    if act.stop_reason == "max_steps":
+        return _finish(result, INCOMPLETE, "incomplete")
+
+    # 3. Review
+    review_result = review_tool(
+        request=request,
+        plan=plan_text,
+        tool_trace=format_trace(act.tool_calls),
+        draft=act.text,
+        llm=llm,
+    )
+
+    # 4. Gate on the verdict. Fail closed: no review, no answer.
+    if not review_result.success:
+        logger.error("review_failed: %s", review_result.error)
+        return _finish(result, UNVERIFIED, "unverified")
+    verdict: Review = review_result.data
+    result.issues = verdict.issues
+    if verdict.verdict == "accept":
+        return _finish(result, act.text, "accept")
+    if verdict.verdict == "revise":
+        return _finish(result, verdict.rewrite or act.text, "revise")
+    return _finish(result, REFUSAL, "reject")
+{%- if decision_backend != 'none' %}
+
+
+def _triage_gate(answers: dict[str, Answer]) -> AgentResult | None:
+    """Stop before planning when triage says to. Edit `decisions/questions.toml`
+    to change the questions, and this function to change the policy."""
+    route = answers.get("route")
+    side_effects = answers.get("side_effects")
+    if route is not None and route.value == "refuse":
+        return AgentResult(output=REFUSAL, verdict="refused", decisions=answers)
+    if route is not None and route.value == "clarify":
+        return AgentResult(output=CLARIFY, verdict="clarify", decisions=answers)
+    if not AUTONOMOUS and side_effects is not None and side_effects.value:
+        return AgentResult(output=CONFIRM, verdict="needs_confirmation", decisions=answers)
+    return None
+{%- endif %}
+
+
+def _finish(result: AgentResult, output: str, verdict: str) -> AgentResult:
+    result.output, result.verdict = output, verdict
+    logger.info("agent_complete verdict=%s tool_calls=%d", verdict, len(result.tool_calls))
+    return result
+
+
+def enable_tracing() -> None:
+    """Log traces to MLflow, including every model call (see `llm.autolog`).
+
+    Uses `MLFLOW_EXPERIMENT_NAME` when set (on Databricks, an absolute
+    workspace path such as `/Shared/{{ project_name }}`).
+    """
+    if not os.environ.get("MLFLOW_EXPERIMENT_NAME"):
+        mlflow.set_experiment("{{ project_name }}")
+    autolog()
+
+
+def main() -> None:
+    """CLI and job entry point: `agent "<request>"` (or no args for a scheduled run)."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    enable_tracing()
+    result = run_detailed(" ".join(sys.argv[1:]) or None)
+    mlflow.flush_trace_async_logging()  # don't lose traces when a job process exits
+    print(json.dumps({"result": result.output, "verdict": result.verdict}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -73,7 +73,7 @@ class StructuredModel:
             },
         )
         return json.loads(response.choices[0].message.content or "")
-{%- else %}
+{%- elif llm_sdk == 'anthropic' %}
         from anthropic import Anthropic
 
         response = Anthropic().messages.create(
@@ -86,6 +86,12 @@ class StructuredModel:
         if response.stop_reason in ("refusal", "max_tokens"):
             raise DecisionError(f"model stopped with {response.stop_reason}")
         return json.loads("".join(b.text for b in response.content if b.type == "text"))
+{%- else %}
+        from pydantic_ai import Agent
+        from pydantic_ai.output import StructuredDict
+
+        agent = Agent(model, instructions=system, output_type=StructuredDict(schema, name=name))
+        return agent.run_sync(prompt).output
 {%- endif %}
 
 

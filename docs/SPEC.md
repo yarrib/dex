@@ -52,8 +52,8 @@ dex init [--template <name>] [--dir <path>] [--no-prompt]
     unless --no-prompt is set (uses defaults). --preset loads a named profile
     from the presets file; --standards loads flat key-value pre-fills.
 
-dex agent new [--sdk <anthropic|openai|baml>] [--runtime <standard|durable>]
-              [--dir <path>] [--no-prompt]
+dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+              [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
     Scaffold a batteries-included AI agent project. Thin wrapper over
     `dex init` that restricts the template to the `agent-*` family. The
@@ -61,12 +61,14 @@ dex agent new [--sdk <anthropic|openai|baml>] [--runtime <standard|durable>]
     .mcp.json, planner/reviewer stubs, and — via an on_success hook — skills
     installed into .claude/, .cursor/, .github/, and .ai-skills/.
     --runtime durable scaffolds `agent-dbos` (DBOS checkpointed model/tool
-    steps) with `llm_sdk` set from --sdk; it supports anthropic and openai
-    only (baml is rejected). Default runtime is `standard`.
+    steps) with `llm_sdk` set from --sdk; it supports anthropic, openai and
+    pydantic-ai (baml is rejected). Default runtime is `standard`.
+    --decisions sets the decision_backend variable (see 8.4.2).
 
 dex init --template agent-anthropic
 dex init --template agent-openai
 dex init --template agent-baml
+dex init --template agent-pydantic-ai
 dex init --template agent-dbos
     Alternative entry point to the same agent templates. `dex agent new` is
     the recommended UX; `dex init --template agent-*` is the equivalent
@@ -439,19 +441,19 @@ API (gated on the `ai_tools` multi-select variable):
 
 ### 8.4. Framework Differences
 
-The three standard templates share `agent.py` (plan → act → review → gate),
+The four standard templates share `agent.py` (plan → act → review → gate),
 the tool layer, prompts, evals, and DAB resources byte-for-byte (an
 integration test enforces it). The SDK only changes `llm.py`, `config.py`,
 and the SDK's tests:
 
-| | `agent-anthropic` | `agent-openai` | `agent-baml` |
-|---|---|---|---|
-| Package | `anthropic` | `openai` | `baml-py` (pinned to the generator) |
-| Model (`AGENT_MODEL`) | `claude-opus-5-5` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure / Databricks / compatible servers | `baml_src/clients.baml`, or `provider/model` |
-| Tool loop | `messages.create` + `tool_use` blocks | `chat.completions` + `tool_calls` | `NextStep -> ToolCall \| FinalAnswer` |
-| Structured output | `output_config.format` JSON schema | strict `json_schema` response format | typed BAML functions |
-| Tracing | `mlflow.anthropic.autolog()` | `mlflow.openai.autolog()` | `LLM` span per BAML call |
-| Test double | fake `messages` client | fake `chat.completions` client | fake `b` + `b.parse` schema checks |
+| | `agent-anthropic` | `agent-openai` | `agent-baml` | `agent-pydantic-ai` |
+|---|---|---|---|---|
+| Package | `anthropic` | `openai` | `baml-py` (pinned to the generator) | `pydantic-ai-slim[anthropic,openai]` |
+| Model (`AGENT_MODEL`) | `claude-opus-5-5` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure / Databricks / compatible servers | `baml_src/clients.baml`, or `provider/model` | any model string, default `anthropic:claude-opus-5-5` |
+| Tool loop | `messages.create` + `tool_use` blocks | `chat.completions` + `tool_calls` | `NextStep -> ToolCall \| FinalAnswer` | `Agent` + `Tool.from_schema`, `UsageLimits` |
+| Structured output | `output_config.format` JSON schema | strict `json_schema` response format | typed BAML functions | typed `output_type`, `StructuredDict` |
+| Tracing | `mlflow.anthropic.autolog()` | `mlflow.openai.autolog()` | `LLM` span per BAML call | `mlflow.pydantic_ai.autolog()` |
+| Test double | fake `messages` client | fake `chat.completions` client | fake `b` + `b.parse` schema checks | `FunctionModel` |
 
 The review verdict is enforced and fails closed; the `agent` console script is
 the DAB job's entry point; the serving resource is generated only when
