@@ -34,9 +34,7 @@ def test_run_resumes_after_crash_without_repeating_the_model_call(launch_runtime
     assert sum(n.endswith("call_model") for n in names) == 2
 
 
-def test_completed_steps_survive_even_if_the_script_would_answer_differently(
-    launch_runtime, env
-):
+def test_completed_steps_survive_even_if_the_script_would_answer_differently(launch_runtime, env):
     """Recorded completions are replayed, not regenerated: a different model gets no say."""
     run_id = new_run_id()
     assert run_worker("before_effect", run_id).wait(timeout=60) == 137

@@ -1,8 +1,13 @@
-"""Tests for {{ project_name }} — offline, with a scripted stand-in for BAML's `b`."""
+"""Agent tests — offline, with a scripted stand-in for BAML's `b`."""
 
 import pytest
 
-from {{ project_name }}.agent import INCOMPLETE, REFUSAL, UNVERIFIED, run_detailed
+from {{ project_name }}.agent import (
+    INCOMPLETE,
+    REFUSAL,
+    UNVERIFIED,
+    run_detailed,
+)
 from {{ project_name }}.baml_client import b
 from {{ project_name }}.baml_client.types import FinalAnswer, Review
 from {{ project_name }}.baml_client.types import ToolCall as NextToolCall

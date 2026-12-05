@@ -11,31 +11,45 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 dex="${DEX:-$repo_root/target/debug/dex}"
 templates=("$@")
 if [ ${#templates[@]} -eq 0 ]; then
-  templates=(agent-anthropic agent-openai agent-baml)
+  templates=(agent-anthropic agent-openai agent-baml agent-dbos)
 fi
 work="$(mktemp -d)"
 if [ "${KEEP:-0}" = 1 ]; then echo "work dir: $work"; else trap 'rm -rf "$work"' EXIT; fi
 
 failed=()
 for template in "${templates[@]}"; do
-  backends=(default)
-  if grep -q '^name = "decision_backend"' "$repo_root/templates/$template/template.toml"; then
-    backends=(none jev llm)
+  manifest="$repo_root/templates/$template/template.toml"
+  # One variant per value of each choice that changes generated code.
+  variants=(default)
+  if grep -q '^name = "llm_sdk"' "$manifest"; then
+    variants=(sdk=openai sdk=anthropic)
   fi
-  for backend in "${backends[@]}"; do
-    name="${template//-/_}_${backend}"
+  if grep -q '^name = "decision_backend"' "$manifest"; then
+    expanded=()
+    for v in "${variants[@]}"; do
+      for b in none jev llm; do expanded+=("${v#default}${v:+,}decisions=$b"); done
+    done
+    variants=("${expanded[@]}")
+  fi
+  for variant in "${variants[@]}"; do
+    variant="${variant#,}"
+    name="${template//-/_}_$(echo "$variant" | tr -c 'a-z0-9\n' '_')"
+    name="${name%_}"
     dir="$work/$name"
     mkdir -p "$dir"
     # Non-default answers exercise the conditional files and escaping.
     {
+      # A long package name catches lines that only fit for short names.
+      echo 'project_name = "a_deliberately_long_package_name_for_lint"'
       echo 'autonomous = false'
       echo 'deploy_target = "serving_endpoint"'
       echo "description = \"Answers questions about the team's data\""
       echo 'bad_output = "a \"leaked\" secret"'
       echo 'writes = "the orders table"'
-      [ "$backend" = default ] || echo "decision_backend = \"$backend\""
+      case "$variant" in *sdk=*) sdk="${variant#*sdk=}"; echo "llm_sdk = \"${sdk%%,*}\"" ;; esac
+      case "$variant" in *decisions=*) echo "decision_backend = \"${variant#*decisions=}\"" ;; esac
     } > "$work/$name.toml"
-    echo "==> $template ($backend)"
+    echo "==> $template ($variant)"
     if ! (
       "$dex" init --template "$template" --dir "$dir" --no-prompt --standards "$work/$name.toml" >/dev/null &&
       cd "$dir" &&
@@ -45,7 +59,7 @@ for template in "${templates[@]}"; do
       uv run --quiet ruff format --check . &&
       uv run --quiet pytest -q
     ); then
-      failed+=("$template/$backend")
+      failed+=("$template/$variant")
     fi
   done
 done

@@ -1,9 +1,14 @@
-"""Tests for {{ project_name }} — offline, with a scripted fake OpenAI client."""
+"""Agent tests — offline, with a scripted fake OpenAI client."""
 
 import json
 from types import SimpleNamespace
 
-from {{ project_name }}.agent import INCOMPLETE, REFUSAL, UNVERIFIED, run_detailed
+from {{ project_name }}.agent import (
+    INCOMPLETE,
+    REFUSAL,
+    UNVERIFIED,
+    run_detailed,
+)
 from {{ project_name }}.config import Settings
 from {{ project_name }}.llm import LLM
 from {{ project_name }}.tools import Tool, ToolResult, discover_tools

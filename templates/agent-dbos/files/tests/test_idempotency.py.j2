@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dbos import DBOS
 
-from {{ project_name }}.agent.tools.example_tool import count_notes, record_note
+from {{ project_name }}.agent.tools.example_tool import (
+    count_notes,
+    record_note,
+)
 from {{ project_name }}.steps.llm import set_backend
 
 from tests import crashy_tools

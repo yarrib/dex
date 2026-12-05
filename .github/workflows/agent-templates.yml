@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        template: [agent-anthropic, agent-openai, agent-baml]
+        template: [agent-anthropic, agent-openai, agent-baml, agent-dbos]
     steps:
       - uses: actions/checkout@v4
 

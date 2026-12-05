@@ -32,7 +32,10 @@ from sse_starlette.sse import EventSourceResponse
 
 from {{ project_name }} import runtime
 {%- if include_hitl %}
-from {{ project_name }}.steps.approval import pending_approval, submit_decision
+from {{ project_name }}.steps.approval import (
+    pending_approval,
+    submit_decision,
+)
 {%- endif %}
 from {{ project_name }}.streaming import aread_events, tokens
 {%- if include_hitl %}
