@@ -16,6 +16,9 @@ impl TemplateEngine {
         let mut env = Environment::new();
         // Disable auto-escaping — we're generating source files, not HTML.
         env.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
+        // Rendered files end with a newline exactly when their template does, like
+        // files copied verbatim (minijinja strips the final newline by default).
+        env.set_keep_trailing_newline(true);
         Self { env }
     }
 
@@ -85,6 +88,13 @@ mod tests {
                 .unwrap()
         );
         assert!(engine.eval_condition("1 +", &ctx).is_err());
+    }
+
+    #[test]
+    fn render_keeps_trailing_newline() {
+        let engine = TemplateEngine::new();
+        let ctx = context! { name => "x" };
+        assert_eq!(engine.render_string("{{ name }}\n", &ctx).unwrap(), "x\n");
     }
 
     #[test]
