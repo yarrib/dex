@@ -19,7 +19,7 @@ uv run pytest                     # fake LLM, no API keys
 uv run {{ project_name }} serve   # {% if include_api %}API + worker on :8000{% else %}queue worker{% endif %}
 ```
 
-In another shell (set `{% if llm_sdk == 'openai' %}OPENAI_API_KEY{% else %}ANTHROPIC_API_KEY{% endif %}` for the server):
+In another shell (set `{% if llm_sdk == 'openai' %}OPENAI_API_KEY{% elif llm_sdk == 'anthropic' %}ANTHROPIC_API_KEY{% else %}the key for your `LLM_MODEL` provider{% endif %}` for the server):
 
 ```bash
 uv run {{ project_name }} run "record a note saying hello"   # prints a run id

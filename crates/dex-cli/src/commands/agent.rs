@@ -32,7 +32,7 @@ pub struct NewArgs {
     sdk: Option<Sdk>,
 
     /// Runtime for the agent. `durable` scaffolds `agent-dbos`: every model and
-    /// tool call is a checkpointed DBOS step (requires `--sdk anthropic|openai`).
+    /// tool call is a checkpointed DBOS step (requires `--sdk anthropic|openai|pydantic-ai`).
     #[arg(long, value_enum, default_value_t = Runtime::Standard)]
     runtime: Runtime,
 
@@ -73,7 +73,7 @@ pub struct NewArgs {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Runtime {
-    /// Plain agent loop (agent-anthropic / agent-openai / agent-baml).
+    /// Plain agent loop (agent-anthropic / agent-openai / agent-baml / agent-pydantic-ai).
     Standard,
     /// Durable agent runs on DBOS (agent-dbos).
     Durable,
@@ -84,6 +84,7 @@ pub enum Sdk {
     Anthropic,
     Openai,
     Baml,
+    PydanticAi,
 }
 
 impl Sdk {
@@ -92,14 +93,16 @@ impl Sdk {
             Sdk::Anthropic => "agent-anthropic",
             Sdk::Openai => "agent-openai",
             Sdk::Baml => "agent-baml",
+            Sdk::PydanticAi => "agent-pydantic-ai",
         }
     }
 
     fn label(self) -> &'static str {
         match self {
             Sdk::Anthropic => "anthropic — Anthropic SDK (claude-* models)",
-            Sdk::Openai => "openai — OpenAI SDK (gpt-* models)",
+            Sdk::Openai => "openai — OpenAI SDK (gpt-* or any OpenAI-compatible endpoint)",
             Sdk::Baml => "baml — BAML typed functions (any provider)",
+            Sdk::PydanticAi => "pydantic-ai — Pydantic AI (any provider, typed outputs)",
         }
     }
 }
@@ -130,11 +133,12 @@ fn resolve_template(sdk: Sdk, runtime: Runtime) -> Result<TemplateChoice, DexErr
     match (runtime, sdk) {
         (Runtime::Standard, sdk) => Ok((sdk.template_name(), Vec::new())),
         (Runtime::Durable, Sdk::Baml) => Err(DexError::Config(ConfigError::Invalid(
-            "--runtime durable supports --sdk anthropic or openai (baml is not available)".into(),
+            "--runtime durable supports --sdk anthropic, openai or pydantic-ai (not baml)".into(),
         ))),
         (Runtime::Durable, sdk) => {
             let llm_sdk = match sdk {
                 Sdk::Anthropic => "anthropic",
+                Sdk::PydanticAi => "pydantic_ai",
                 _ => "openai",
             };
             Ok((
@@ -179,8 +183,8 @@ fn run_new(args: NewArgs) -> Result<(), DexError> {
 
 fn prompt_sdk(runtime: Runtime) -> Result<Sdk, DexError> {
     let options: Vec<Sdk> = match runtime {
-        Runtime::Standard => vec![Sdk::Anthropic, Sdk::Openai, Sdk::Baml],
-        Runtime::Durable => vec![Sdk::Anthropic, Sdk::Openai],
+        Runtime::Standard => vec![Sdk::Anthropic, Sdk::Openai, Sdk::Baml, Sdk::PydanticAi],
+        Runtime::Durable => vec![Sdk::Anthropic, Sdk::Openai, Sdk::PydanticAi],
     };
     let labels: Vec<&str> = options.iter().map(|s| s.label()).collect();
 
@@ -212,6 +216,15 @@ mod tests {
         assert_eq!(o, vec![("llm_sdk".to_string(), "anthropic".to_string())]);
         let (_, o) = resolve_template(Sdk::Openai, Runtime::Durable).unwrap();
         assert_eq!(o[0].1, "openai");
+    }
+
+    #[test]
+    fn pydantic_ai_maps_to_its_template_and_to_the_dbos_llm_sdk() {
+        let (t, _) = resolve_template(Sdk::PydanticAi, Runtime::Standard).unwrap();
+        assert_eq!(t, "agent-pydantic-ai");
+        let (t, o) = resolve_template(Sdk::PydanticAi, Runtime::Durable).unwrap();
+        assert_eq!(t, "agent-dbos");
+        assert_eq!(o, vec![("llm_sdk".to_string(), "pydantic_ai".to_string())]);
     }
 
     #[test]

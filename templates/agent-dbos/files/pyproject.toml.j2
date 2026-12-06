@@ -10,8 +10,10 @@ dependencies = [
     "mlflow>=2.14",
 {%- if llm_sdk == 'openai' %}
     "openai>=1.40",
-{%- else %}
+{%- elif llm_sdk == 'anthropic' %}
     "anthropic>=1.9",
+{%- else %}
+    "pydantic-ai-slim[anthropic,openai]>=2.79",
 {%- endif %}
 {%- if decision_backend == 'jev' %}
     "typesafe-sdk>=0.7",

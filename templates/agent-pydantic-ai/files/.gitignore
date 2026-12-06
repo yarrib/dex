@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+dist/
+.databricks/
+.pytest_cache/
+.ruff_cache/
+mlruns/
+mlflow.db

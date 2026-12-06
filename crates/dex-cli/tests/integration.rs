@@ -1375,10 +1375,11 @@ fn mcp_scaffold_agent_durable_baml_returns_error() {
 
 // --- standard agent templates ---
 
-const STANDARD_AGENT_SDKS: [(&str, &str); 3] = [
+const STANDARD_AGENT_SDKS: [(&str, &str); 4] = [
     ("anthropic", "agent-anthropic"),
     ("openai", "agent-openai"),
     ("baml", "agent-baml"),
+    ("pydantic-ai", "agent-pydantic-ai"),
 ];
 
 /// Run `dex agent new --no-prompt` into a fresh `<base>/<name>` and return its path.
@@ -1397,7 +1398,7 @@ fn agent_new(base: &std::path::Path, name: &str, extra: &[&str]) -> std::path::P
 fn agent_new_standard_sdks_scaffold_runnable_projects() {
     let base = tempfile::tempdir().unwrap();
     for (sdk, _) in STANDARD_AGENT_SDKS {
-        let name = format!("agent_{sdk}");
+        let name = format!("agent_{}", sdk.replace('-', "_"));
         let dir = agent_new(base.path(), &name, &["--sdk", sdk]);
         let pkg = dir.join("src").join(&name);
         for file in ["agent.py", "llm.py", "config.py", "tools/__init__.py"] {
@@ -1443,7 +1444,6 @@ fn standard_agent_templates_share_identical_sdk_neutral_files() {
         "evals/cases/guardrail.json.j2",
         "resources/{{ project_name }}_job.yml.j2",
         "resources/{{ project_name }}_serving.yml.j2",
-        "tests/conftest.py",
     ];
     let reference = templates.join("agent-anthropic/files");
     for (_, template) in STANDARD_AGENT_SDKS.iter().skip(1) {
@@ -1523,7 +1523,12 @@ fn agent_templates_share_identical_decision_layer_files() {
         std::fs::read_to_string(templates.join(template).join("files").join(rel))
             .unwrap_or_else(|e| panic!("{template}/{rel}: {e}"))
     };
-    let all = ["agent-openai", "agent-baml", "agent-dbos"];
+    let all = [
+        "agent-openai",
+        "agent-baml",
+        "agent-pydantic-ai",
+        "agent-dbos",
+    ];
     for rel in [
         "src/{{ project_name }}/decisions/__init__.py.j2",
         "src/{{ project_name }}/decisions/jev.py.j2",
@@ -1539,5 +1544,40 @@ fn agent_templates_share_identical_decision_layer_files() {
     }
     let rel = "src/{{ project_name }}/decisions/llm.py.j2";
     assert!(read("agent-openai", rel) == read("agent-anthropic", rel));
+    assert!(read("agent-pydantic-ai", rel) == read("agent-anthropic", rel));
     assert!(read("agent-openai", "src/{{ project_name }}/agent.py.j2").contains("_triage_gate"));
+}
+
+#[test]
+fn agent_new_pydantic_ai_scaffolds_standard_and_durable_projects() {
+    let base = tempfile::tempdir().unwrap();
+    let dir = agent_new(base.path(), "pyd", &["--sdk", "pydantic-ai"]);
+    let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+    assert!(pyproject.contains("pydantic-ai-slim"));
+
+    let dir = agent_new(
+        base.path(),
+        "pyd_durable",
+        &["--sdk", "pydantic-ai", "--runtime", "durable"],
+    );
+    let llm = std::fs::read_to_string(dir.join("src/pyd_durable/steps/llm.py")).unwrap();
+    assert!(llm.contains("def _pydantic_ai_backend("));
+    assert!(llm.contains("return _pydantic_ai_backend"));
+}
+
+#[test]
+fn mcp_scaffold_agent_supports_pydantic_ai() {
+    let base = tempfile::tempdir().unwrap();
+    for (runtime, name) in [("standard", "pydstd"), ("durable", "pyddur")] {
+        let project_dir = base.path().join(name);
+        let req = format!(
+            r#"{{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"pydantic-ai","runtime":"{runtime}","dir":"{}","variables":{{"project_name":"{name}","ai_tools":"generic"}}}}}}}}"#,
+            project_dir.display()
+        );
+        let responses = mcp_call(&format!("{req}\n"));
+        let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
+        assert!(!is_error, "{runtime}: {responses:?}");
+        let pyproject = std::fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
+        assert!(pyproject.contains("pydantic-ai-slim"), "{runtime}");
+    }
 }

@@ -9,7 +9,7 @@ Scaffold a new AI agent project with `dex agent new` (a wrapper over
 Usage:
 ```bash
 dex agent new                                        # prompts for SDK and variables
-dex agent new --sdk anthropic --dir ./my_agent       # anthropic | openai | baml
+dex agent new --sdk anthropic --dir ./my_agent       # anthropic | openai | baml | pydantic-ai
 dex agent new --sdk openai --runtime durable --dir ./durable_agent   # agent-dbos
 dex agent new --sdk openai --no-prompt --dir ./ci_agent              # all defaults
 dex agent new --sdk anthropic --decisions jev --dir ./triage_agent   # + Jev decision layer

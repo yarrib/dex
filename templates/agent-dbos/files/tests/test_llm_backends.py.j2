@@ -68,7 +68,7 @@ def test_stream_with_no_tool_calls_is_done():
     completion = llm._collect_openai_stream([_chunk(content="hi")], lambda _: None)
 
     assert completion.done and completion.text == "hi"
-{%- else %}
+{%- elif llm_sdk == 'anthropic' %}
 
 
 def test_anthropic_messages_group_consecutive_tool_results_in_one_user_turn():
@@ -82,6 +82,46 @@ def test_anthropic_messages_group_consecutive_tool_results_in_one_user_turn():
     assert [(b["type"], b["tool_use_id"]) for b in results] == [
         ("tool_result", "a"),
         ("tool_result", "b"),
+    ]
+{%- else %}
+
+
+def test_pydantic_ai_messages_batch_requests_between_model_responses():
+    from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart
+
+    messages = llm._to_pydantic_ai_messages(HISTORY)
+
+    assert [type(m) for m in messages] == [ModelRequest, ModelResponse, ModelRequest]
+    calls = [p for p in messages[1].parts if isinstance(p, ToolCallPart)]
+    assert [(c.tool_call_id, c.args) for c in calls] == [
+        ("a", {"text": "one"}),
+        ("b", {"text": "two"}),
+    ]
+    returns = messages[2].parts
+    assert all(isinstance(p, ToolReturnPart) for p in returns)
+    assert [p.tool_call_id for p in returns] == ["a", "b"]
+
+
+def test_pydantic_ai_backend_streams_text_and_returns_tool_calls(monkeypatch):
+    from types import SimpleNamespace
+
+    from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+
+    async def stream(messages, info):
+        assert "record_note" in [t.name for t in info.function_tools]
+        yield "not"
+        yield "ing"
+        yield {0: DeltaToolCall(name="record_note", json_args='{"text": "x"}', tool_call_id="c")}
+
+    model = FunctionModel(stream_function=stream)
+    monkeypatch.setattr(llm, "get_settings", lambda: SimpleNamespace(llm_model=model))
+    tokens: list[str] = []
+
+    completion = llm._pydantic_ai_backend(HISTORY[:2], llm.tool_specs(), tokens.append)
+
+    assert completion.text == "noting" and "".join(tokens) == "noting"
+    assert [(c.id, c.name, c.arguments) for c in completion.tool_calls] == [
+        ("c", "record_note", {"text": "x"})
     ]
 {%- endif %}
 

@@ -326,13 +326,13 @@ fn handle_tools_list(id: &Value) -> Value {
                         "properties": {
                             "sdk": {
                                 "type": "string",
-                                "enum": ["anthropic", "openai", "baml"],
-                                "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-*), baml = BAML typed functions (provider-agnostic)."
+                                "enum": ["anthropic", "openai", "baml", "pydantic-ai"],
+                                "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-* or any OpenAI-compatible endpoint), baml = BAML typed functions (provider-agnostic), pydantic-ai = Pydantic AI (provider-agnostic, typed outputs)."
                             },
                             "runtime": {
                                 "type": "string",
                                 "enum": ["standard", "durable"],
-                                "description": "Optional. 'durable' scaffolds agent-dbos (DBOS checkpointed model/tool steps, human-in-the-loop approval); requires sdk anthropic or openai. Default 'standard'."
+                                "description": "Optional. 'durable' scaffolds agent-dbos (DBOS checkpointed model/tool steps, human-in-the-loop approval); requires sdk anthropic, openai or pydantic-ai. Default 'standard'."
                             },
                             "dir": {
                                 "type": "string",
@@ -524,15 +524,16 @@ fn tool_scaffold_agent(args: &Value) -> Result<String, DexError> {
         ("standard", "anthropic") => "agent-anthropic",
         ("standard", "openai") => "agent-openai",
         ("standard", "baml") => "agent-baml",
-        ("durable", "anthropic" | "openai") => "agent-dbos",
+        ("standard", "pydantic-ai" | "pydantic_ai") => "agent-pydantic-ai",
+        ("durable", "anthropic" | "openai" | "pydantic-ai" | "pydantic_ai") => "agent-dbos",
         ("durable", "baml") => {
             return Err(DexError::Config(ConfigError::Invalid(
-                "runtime 'durable' supports sdk anthropic or openai, not baml".into(),
+                "runtime 'durable' supports sdk anthropic, openai or pydantic-ai, not baml".into(),
             )));
         }
         ("standard" | "durable", other) => {
             return Err(DexError::Config(ConfigError::Invalid(format!(
-                "invalid sdk '{other}': expected one of anthropic, openai, baml"
+                "invalid sdk '{other}': expected one of anthropic, openai, baml, pydantic-ai"
             ))));
         }
         (other, _) => {
@@ -554,7 +555,8 @@ fn tool_scaffold_agent(args: &Value) -> Result<String, DexError> {
                 .entry("variables")
                 .or_insert_with(|| Value::Object(Default::default()));
             if let Some(vars) = vars.as_object_mut() {
-                vars.insert("llm_sdk".to_string(), Value::String(sdk.to_string()));
+                let llm_sdk = sdk.replace('-', "_"); // `pydantic-ai` -> `pydantic_ai`
+                vars.insert("llm_sdk".to_string(), Value::String(llm_sdk));
             }
         }
     }
