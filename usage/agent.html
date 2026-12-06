@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-eeb122ae.js";
+            window.path_to_searchindex_js = "../searchindex-07c5dba1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-fd2cd623.js"></script>
+        <script src="../toc-02d6c9c2.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -185,17 +185,22 @@
 coding-assistant agnostic: it works with Claude Code, Cursor, Copilot, Claude
 Desktop, or any MCP client out of the box.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
-<pre><code>dex agent new [--sdk &lt;anthropic|openai|baml&gt;] [--runtime &lt;standard|durable&gt;]
+<pre><code>dex agent new [--sdk &lt;anthropic|openai|baml|pydantic-ai&gt;] [--runtime &lt;standard|durable&gt;]
               [--decisions &lt;none|jev|llm&gt;] [--dir &lt;path&gt;] [--no-prompt]
               [--preset &lt;profile&gt;] [--standards &lt;path&gt;]
 </code></pre>
 <p><code>dex agent new</code> is a thin wrapper over <code>dex init</code> that restricts template
 choice to the <code>agent-*</code> family.</p>
 <h2 id="sdk-choice"><a class="header" href="#sdk-choice">SDK choice</a></h2>
-<pre><code class="language-bash">dex agent new --sdk anthropic   # Anthropic SDK (claude-* models)
-dex agent new --sdk openai      # OpenAI SDK (gpt-* models)
-dex agent new --sdk baml        # BAML typed functions (any provider)
+<pre><code class="language-bash">dex agent new --sdk anthropic     # Anthropic SDK (claude-* models)
+dex agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
+dex agent new --sdk baml          # BAML typed functions (any provider)
+dex agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
 </code></pre>
+<p>With <code>pydantic-ai</code>, the provider is part of the model string
+(<code>AGENT_MODEL=anthropic:claude-opus-5-5</code>, <code>openai:gpt-5.5</code>, …): the review
+verdict is a typed <code>output_type</code> that Pydantic AI validates and retries, and
+tests run on its <code>FunctionModel</code> with real model requests blocked.</p>
 <p>Omit <code>--sdk</code> to be prompted.</p>
 <h2 id="runtime-choice"><a class="header" href="#runtime-choice">Runtime choice</a></h2>
 <pre><code class="language-bash">dex agent new --sdk openai                       # default: plain agent loop
@@ -203,7 +208,8 @@ dex agent new --sdk anthropic --runtime durable  # durable runs on DBOS (agent-d
 </code></pre>
 <p><code>--runtime durable</code> scaffolds the <code>agent-dbos</code> template: every model and tool call is a
 checkpointed step, so a crashed or redeployed run resumes instead of restarting, and a run can
-wait days for a human approval. <code>--sdk</code> picks the model client (<code>llm_sdk</code>); <code>baml</code> is not
+wait days for a human approval. <code>--sdk</code> picks the model client (<code>llm_sdk</code>: <code>anthropic</code>, <code>openai</code>, or
+<code>pydantic-ai</code>, whose <code>LLM_MODEL</code> is a <code>provider:model</code> string); <code>baml</code> is not
 available with the durable runtime. The durable template asks its own questions (database,
 HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos">built-in templates</a>.</p>
 <h2 id="variables"><a class="header" href="#variables">Variables</a></h2>
@@ -300,6 +306,7 @@ created lazily, so <code>uv run pytest</code> works offline in a fresh project.<
 <tr><td><code>anthropic</code></td><td><code>claude-opus-5-5</code></td><td><code>output_config.format</code> (JSON schema)</td><td><code>mlflow.anthropic.autolog()</code></td></tr>
 <tr><td><code>openai</code></td><td><code>gpt-5.5</code>; <code>OPENAI_BASE_URL</code> for Azure OpenAI or Databricks serving endpoints</td><td>strict <code>json_schema</code></td><td><code>mlflow.openai.autolog()</code></td></tr>
 <tr><td><code>baml</code></td><td><code>baml_src/clients.baml</code>, or a <code>provider/model</code> override</td><td>typed BAML functions</td><td>an <code>LLM</code> span per BAML call</td></tr>
+<tr><td><code>pydantic-ai</code></td><td><code>anthropic:claude-opus-5-5</code> — any Pydantic AI model string</td><td>typed <code>output_type</code> (validated + retried)</td><td><code>mlflow.pydantic_ai.autolog()</code></td></tr>
 </tbody>
 </table>
 </div>

@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-eeb122ae.js";
+            window.path_to_searchindex_js = "../searchindex-07c5dba1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-fd2cd623.js"></script>
+        <script src="../toc-02d6c9c2.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -261,7 +261,7 @@ that waits on a human. For a single-shot agent, use <code>agent-openai</code> / 
 <tbody>
 <tr><td><code>project_name</code></td><td>string</td><td><em>(dir name)</em></td><td>Package and app name (<code>^[a-z][a-z0-9_]*$</code>)</td></tr>
 <tr><td><code>description</code></td><td>string</td><td>—</td><td>One-line purpose (README, AGENTS.md, system prompt)</td></tr>
-<tr><td><code>llm_sdk</code></td><td>choice</td><td><code>openai</code></td><td>Client used inside the model step (<code>openai</code>, <code>anthropic</code>)</td></tr>
+<tr><td><code>llm_sdk</code></td><td>choice</td><td><code>openai</code></td><td>Client used inside the model step (<code>openai</code>, <code>anthropic</code>, <code>pydantic_ai</code> — any provider via a <code>provider:model</code> <code>LLM_MODEL</code>)</td></tr>
 <tr><td><code>database</code></td><td>choice</td><td><code>postgres</code></td><td>DBOS system database (<code>postgres</code> → compose file; <code>lakebase</code> → OAuth-token engine)</td></tr>
 <tr><td><code>include_hitl</code></td><td>bool</td><td><code>true</code></td><td>Approval step (<code>DBOS.recv</code>), inbox endpoints, <code>approve</code>/<code>reject</code> commands</td></tr>
 <tr><td><code>include_api</code></td><td>bool</td><td><code>true</code></td><td>FastAPI service with SSE; <code>false</code> gives a CLI-only queue worker</td></tr>
