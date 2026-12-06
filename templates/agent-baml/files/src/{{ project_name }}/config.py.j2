@@ -1,0 +1,33 @@
+"""Runtime settings for {{ project_name }}, read from environment variables.
+
+The model client itself (provider, model, retries) is defined in
+`baml_src/clients.baml`. For local development, put overrides in `.env` and
+run commands with `uv run --env-file .env ...`.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    model: str = ""
+    """Override the `Main` client in baml_src/clients.baml as `provider/model`, e.g.
+    `openai/gpt-5.5` (`AGENT_MODEL`). Empty uses clients.baml as written."""
+
+    max_steps: int = 8
+    """Tool-use round trips before the agent stops and reports itself incomplete
+    (`AGENT_MAX_STEPS`)."""
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        """Build settings from `AGENT_*` environment variables over the defaults."""
+        default = cls()
+        raw_steps = os.environ.get("AGENT_MAX_STEPS", "").strip() or str(default.max_steps)
+        try:
+            max_steps = int(raw_steps)
+        except ValueError:
+            raise ValueError(f"AGENT_MAX_STEPS must be an integer, got {raw_steps!r}") from None
+        return cls(model=os.environ.get("AGENT_MODEL", "").strip(), max_steps=max_steps)

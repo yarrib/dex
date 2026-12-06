@@ -20,7 +20,11 @@ from {{ project_name }}.agent.schemas import Completion, RunResult, ToolCall
 {%- if include_hitl %}
 from {{ project_name }}.steps.approval import wait_for_approval
 {%- endif %}
-from {{ project_name }}.steps.llm import assistant_message, begin_run, call_model
+from {{ project_name }}.steps.llm import (
+    assistant_message,
+    begin_run,
+    call_model,
+)
 from {{ project_name }}.steps.tools import run_tool, tool_message
 from {{ project_name }}.streaming import close_events, emit
 

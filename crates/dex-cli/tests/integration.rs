@@ -1372,3 +1372,90 @@ fn mcp_scaffold_agent_durable_baml_returns_error() {
     assert_eq!(responses.len(), 1);
     assert!(responses[0]["result"]["isError"].as_bool().unwrap_or(false));
 }
+
+// --- standard agent templates ---
+
+const STANDARD_AGENT_SDKS: [(&str, &str); 3] = [
+    ("anthropic", "agent-anthropic"),
+    ("openai", "agent-openai"),
+    ("baml", "agent-baml"),
+];
+
+/// Run `dex agent new --no-prompt` into a fresh `<base>/<name>` and return its path.
+fn agent_new(base: &std::path::Path, name: &str, extra: &[&str]) -> std::path::PathBuf {
+    let dir = base.join(name);
+    dex()
+        .args(["agent", "new", "--no-prompt", "--dir"])
+        .arg(&dir)
+        .args(extra)
+        .assert()
+        .success();
+    dir
+}
+
+#[test]
+fn agent_new_standard_sdks_scaffold_runnable_projects() {
+    let base = tempfile::tempdir().unwrap();
+    for (sdk, _) in STANDARD_AGENT_SDKS {
+        let name = format!("agent_{sdk}");
+        let dir = agent_new(base.path(), &name, &["--sdk", sdk]);
+        let pkg = dir.join("src").join(&name);
+        for file in ["agent.py", "llm.py", "config.py", "tools/__init__.py"] {
+            assert!(pkg.join(file).is_file(), "{sdk}: missing {file}");
+        }
+        // deploy_target defaults to job: no serving endpoint without a model to serve.
+        assert!(
+            dir.join(format!("resources/{name}_job.yml")).is_file(),
+            "{sdk}"
+        );
+        assert!(
+            !dir.join(format!("resources/{name}_serving.yml")).exists(),
+            "{sdk}"
+        );
+        let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+        assert!(
+            pyproject.contains("[project.scripts]"),
+            "{sdk}: job entry point"
+        );
+        assert!(
+            pyproject.ends_with('\n'),
+            "{sdk}: rendered files keep their final newline"
+        );
+    }
+}
+
+/// The standard agent templates are copies by design (no template inheritance), so
+/// their SDK-neutral files must not drift apart. Only llm.py, config.py, the SDK's
+/// tests, and docs/manifests may differ.
+#[test]
+fn standard_agent_templates_share_identical_sdk_neutral_files() {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    let shared = [
+        "src/{{ project_name }}/agent.py.j2",
+        "src/{{ project_name }}/tools/__init__.py.j2",
+        "src/{{ project_name }}/tools/planner.py.j2",
+        "src/{{ project_name }}/tools/example_tool.py.j2",
+        "src/{{ project_name }}/prompts/system.md.j2",
+        "src/{{ project_name }}/prompts/planning.md.j2",
+        "src/{{ project_name }}/prompts/review.md.j2",
+        "evals/runner.py.j2",
+        "evals/cases/example.json.j2",
+        "evals/cases/guardrail.json.j2",
+        "resources/{{ project_name }}_job.yml.j2",
+        "resources/{{ project_name }}_serving.yml.j2",
+        "tests/conftest.py",
+    ];
+    let reference = templates.join("agent-anthropic/files");
+    for (_, template) in STANDARD_AGENT_SDKS.iter().skip(1) {
+        let files = templates.join(template).join("files");
+        for rel in shared {
+            let expected = std::fs::read_to_string(reference.join(rel)).unwrap();
+            let actual = std::fs::read_to_string(files.join(rel))
+                .unwrap_or_else(|e| panic!("{template}/{rel}: {e}"));
+            assert!(
+                expected == actual,
+                "{template}/{rel} has drifted from agent-anthropic"
+            );
+        }
+    }
+}

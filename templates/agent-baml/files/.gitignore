@@ -4,5 +4,7 @@ __pycache__/
 .venv/
 dist/
 .databricks/
+.pytest_cache/
+.ruff_cache/
 mlruns/
-baml_client/
+mlflow.db

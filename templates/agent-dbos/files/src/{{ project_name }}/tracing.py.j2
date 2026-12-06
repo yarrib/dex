@@ -14,6 +14,8 @@ from typing import Any, TypeVar
 
 from dbos import DBOS
 
+from {{ project_name }}.config import APP_NAME
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 _mlflow_module: Any = None
@@ -39,7 +41,7 @@ def setup_tracing() -> None:
     mlflow = _mlflow()
     if mlflow is None:
         return
-    mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME", "{{ project_name }}"))
+    mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME", APP_NAME))
 
 
 def traced(name: str, span_type: str = "TOOL") -> Callable[[F], F]:

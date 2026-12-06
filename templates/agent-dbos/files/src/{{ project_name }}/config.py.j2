@@ -9,9 +9,9 @@ from pathlib import Path
 from dbos import DBOSConfig
 
 APP_NAME = "{{ project_name }}"
-DEFAULT_MODEL = "{% if llm_sdk == 'openai' %}gpt-4o-mini{% else %}claude-sonnet-4-5{% endif %}"
+DEFAULT_MODEL = "{% if llm_sdk == 'openai' %}gpt-5.5{% else %}claude-opus-5-5{% endif %}"
 {%- if database == 'postgres' %}
-DEFAULT_DATABASE_URL = "postgresql://postgres:dbos@localhost:5432/{{ project_name }}"
+DEFAULT_DATABASE_URL = f"postgresql://postgres:dbos@localhost:5432/{APP_NAME}"
 {%- endif %}
 
 

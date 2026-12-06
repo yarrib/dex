@@ -7,7 +7,11 @@ from dbos import DBOS, SetWorkflowID
 from {{ project_name }}.agent.schemas import Completion
 from {{ project_name }}.agent.tools.example_tool import count_notes
 from {{ project_name }}.runtime import make_client
-from {{ project_name }}.steps.approval import PENDING_EVENT, pending_approval, submit_decision
+from {{ project_name }}.steps.approval import (
+    PENDING_EVENT,
+    pending_approval,
+    submit_decision,
+)
 from {{ project_name }}.steps.llm import set_backend
 from {{ project_name }}.workflows.agent_run import agent_run
 

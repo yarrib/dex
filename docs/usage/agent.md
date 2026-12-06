@@ -64,25 +64,32 @@ my-agent/
 ├── .mcp.json                     # registers `dex mcp serve` (if include_mcp)
 ├── dex.toml                      # [skills] packs = ["default", "agent-dev"]
 ├── databricks.yml                # DAB root config
-├── pyproject.toml
+├── .env.example                  # credentials + AGENT_* overrides
+├── pyproject.toml                # `agent` console script = the job entry point
+├── baml_src/                     # (baml only) typed functions + client config
 ├── src/my_agent/
-│   ├── agent.py                  # plan → act → review loop
+│   ├── agent.py                  # plan → act → review → gate
+│   ├── config.py                 # settings from AGENT_* env vars
+│   ├── llm.py                    # the only module that calls the model
 │   ├── prompts/
 │   │   ├── system.md
-│   │   ├── planning.md           # planner system prompt
-│   │   └── review.md             # reviewer system prompt
+│   │   ├── planning.md           # planner instructions
+│   │   └── review.md             # reviewer instructions
 │   └── tools/
-│       ├── __init__.py
-│       ├── planner.py            # Planner tool stub
-│       └── reviewer.py           # Reviewer tool stub
+│       ├── __init__.py           # discovery, schemas, ToolResult
+│       ├── planner.py            # planning step
+│       ├── reviewer.py           # structured review verdict
+│       └── example_tool.py       # replace with real tools
 ├── evals/
 │   ├── cases/
 │   │   ├── example.json
 │   │   └── guardrail.json        # negative case using bad_output
-│   └── run.py
-├── resources/                    # DAB job / serving endpoint
-└── tests/
+│   └── runner.py
+├── resources/                    # DAB job (+ serving endpoint)
+└── tests/                        # offline: fake model client, no API key
 ```
+
+(This is the standard runtime; `--runtime durable` lays out `agent-dbos`.)
 
 Plus (installed automatically by the `on_success` hook, gated on `ai_tools`):
 
@@ -96,19 +103,33 @@ The skills are the union of the `default` and `agent-dev` packs, so you get
 `/tool-add` and agent personas like `/planner`, `/safety-reviewer` surfaced
 natively in each assistant.
 
-## Plan → Act → Review loop
+## Plan → act → review → gate
 
-`agent.py` runs three phases and traces each artifact to MLflow:
+In the standard runtime, `agent.py` runs the same loop for every SDK, as one
+MLflow `AGENT` trace:
 
-1. **Plan** — the `Planner` tool renders `prompts/planning.md` and emits a
-   structured plan (`plan.md` artifact).
-2. **Act** — the primary SDK call produces a draft response using
-   `prompts/system.md` + the plan as context (`draft.md` artifact).
-3. **Review** — the `Reviewer` tool renders `prompts/review.md` and returns a
-   verdict of `accept | revise | reject` (`review.md` artifact).
+1. **Plan** — `tools/planner.py` writes an explicit plan from `prompts/planning.md`.
+2. **Act** — `llm.act()` runs a real tool-use loop: every public, docstringed,
+   type-hinted function in `tools/` is offered to the model with a
+   pydantic-generated schema; arguments are validated, failures come back to
+   the model as error results, and the loop stops after `AGENT_MAX_STEPS`.
+3. **Review** — `tools/reviewer.py` returns a structured `Review`
+   (`verdict`, `issues`, `rewrite`).
+4. **Gate** — `accept` returns the draft, `revise` the rewrite, `reject` a
+   refusal. If the review itself fails, the agent returns nothing it couldn't
+   verify (fail closed).
 
-For BAML, planning and review are typed BAML functions (`b.Plan`, `b.Review`)
-defined alongside the main function in `baml_src/<project>.baml`.
+`run_detailed()` returns an `AgentResult` (output, verdict, plan, draft,
+issues, tool calls), which the eval runner uses so cases can assert on
+`allowed_verdicts` as well as content. Models are configured by environment
+(`AGENT_MODEL`, `AGENT_EFFORT`, `AGENT_MAX_STEPS`, …) and SDK clients are
+created lazily, so `uv run pytest` works offline in a fresh project.
+
+| | Model (`AGENT_MODEL`) | Structured output | Tracing |
+|---|---|---|---|
+| `anthropic` | `claude-opus-5-5` | `output_config.format` (JSON schema) | `mlflow.anthropic.autolog()` |
+| `openai` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure OpenAI or Databricks serving endpoints | strict `json_schema` | `mlflow.openai.autolog()` |
+| `baml` | `baml_src/clients.baml`, or a `provider/model` override | typed BAML functions | an `LLM` span per BAML call |
 
 ## Using it from a coding assistant
 

@@ -4,7 +4,7 @@ bundle:
 artifacts:
   {{ project_name }}_whl:
     type: whl
-    build: uv build
+    build: uv run baml-cli generate && uv build
 
 workspace:
   host: ${var.workspace_url}

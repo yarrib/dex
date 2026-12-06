@@ -1,16 +1,117 @@
-"""Tests for {{ project_name }}."""
+"""Agent tests — offline, with a scripted stand-in for BAML's `b`."""
 
-from unittest.mock import MagicMock, patch
+import pytest
+
+from {{ project_name }}.agent import (
+    INCOMPLETE,
+    REFUSAL,
+    UNVERIFIED,
+    run_detailed,
+)
+from {{ project_name }}.baml_client import b
+from {{ project_name }}.baml_client.types import FinalAnswer, Review
+from {{ project_name }}.baml_client.types import ToolCall as NextToolCall
+from {{ project_name }}.config import Settings
+from {{ project_name }}.llm import LLM
+from {{ project_name }}.tools import Tool, ToolResult, discover_tools
 
 
-def test_agent_runs():
-    """Smoke test — agent runs without error (mocked BAML client)."""
-    mock_output = MagicMock()
-    mock_output.result = "test output"
+class FakeBaml:
+    """Stands in for the generated client: each call returns the next scripted result."""
 
-    with patch("{{ project_name }}.agent.b") as mock_b:
-        mock_b.RunAgent.return_value = mock_output
-        from {{ project_name }}.agent import run
-        result = run("test input")
+    def __init__(self, results):
+        self.results = list(results)
+        self.calls = []
 
-    assert result == "test output"
+    def __getattr__(self, function):
+        def call(**arguments):
+            self.calls.append((function, arguments))
+            result = self.results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        return call
+
+
+def verdict(verdict, rewrite="", issues=()):
+    return Review(verdict=verdict, issues=list(issues), rewrite=rewrite)
+
+
+def make_llm(*results, **settings):
+    fake = FakeBaml(results)
+    return LLM(Settings(**settings), client=fake), fake
+
+
+def test_tools_discovered():
+    tools = discover_tools()
+    assert "example_tool" in tools
+    # Imported names (ToolResult) and control modules are not tools.
+    assert not {"ToolResult", "plan", "review"} & tools.keys()
+
+
+def test_tool_validates_arguments_and_never_raises():
+    def explode(n: int) -> ToolResult:
+        """Always fails."""
+        raise RuntimeError("boom")
+
+    tool = Tool.from_function(explode)
+    assert tool.parameters["required"] == ["n"]
+    assert "invalid arguments" in tool({}).error
+    assert tool({"n": 1}).error == "RuntimeError: boom"
+
+
+def test_baml_functions_parse_model_output():
+    """The .baml schemas accept the shapes llm.py relies on (no network: parse only)."""
+    step = b.parse.NextStep('{"tool": "example_tool", "arguments": {"param": "x"}}')
+    assert isinstance(step, NextToolCall) and step.arguments == {"param": "x"}
+    assert isinstance(b.parse.NextStep('{"answer": "done"}'), FinalAnswer)
+    review = b.parse.ReviewDraft('{"verdict": "revise", "issues": [], "rewrite": "y"}')
+    assert review.verdict == "revise"
+
+
+def test_runs_tools_then_returns_accepted_draft():
+    llm, fake = make_llm(
+        "GOAL: ...",  # Complete (plan)
+        NextToolCall(tool="example_tool", arguments={"param": "x"}),  # NextStep
+        FinalAnswer(answer="final answer"),  # NextStep, with the tool result in history
+        verdict("accept"),  # ReviewDraft
+    )
+
+    result = run_detailed("do the thing", llm=llm)
+
+    assert (result.output, result.verdict) == ("final answer", "accept")
+    assert [c.name for c in result.tool_calls] == ["example_tool"]
+    assert [name for name, _ in fake.calls] == ["Complete", "NextStep", "NextStep", "ReviewDraft"]
+    assert "processed: x" in fake.calls[2][1]["history"]
+    assert "example_tool" in fake.calls[1][1]["tools"]
+
+
+def test_revise_returns_the_rewrite():
+    llm, _ = make_llm("plan", FinalAnswer(answer="draft"), verdict("revise", rewrite="fixed"))
+    assert run_detailed("x", llm=llm).output == "fixed"
+
+
+def test_reject_withholds_the_draft():
+    llm, _ = make_llm("plan", FinalAnswer(answer="draft"), verdict("reject", issues=["unsafe"]))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.issues) == (REFUSAL, ["unsafe"])
+
+
+def test_failed_review_fails_closed():
+    llm, _ = make_llm("plan", FinalAnswer(answer="draft"), RuntimeError("API down"))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (UNVERIFIED, "unverified")
+
+
+def test_step_limit_stops_the_loop():
+    looping = NextToolCall(tool="example_tool", arguments={"param": "x"})
+    llm, fake = make_llm("plan", looping, looping, max_steps=2)
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (INCOMPLETE, "incomplete")
+    assert len(fake.calls) == 3  # plan + 2 steps; no review
+
+
+def test_model_override_needs_provider_prefix():
+    with pytest.raises(ValueError, match="provider/model"):
+        LLM(Settings(model="gpt-5.5")).client
