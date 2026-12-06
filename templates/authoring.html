@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-07c5dba1.js";
+            window.path_to_searchindex_js = "../searchindex-086b1fd9.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-02d6c9c2.js"></script>
+        <script src="../toc-ef3fcac0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -274,6 +274,18 @@ condition = "'claude' in ai_tools"
 </code></pre>
 <p>An undefined variable is falsy; an invalid expression fails the scaffold with an error.</p>
 <p>If no <code>[[files]]</code> entry exists for a path, it is always included.</p>
+<h3 id="hooks--update-hooks"><a class="header" href="#hooks--update-hooks"><code>[hooks]</code> — update hooks</a></h3>
+<p>Declare commands for <code>dex update</code> to run around a re-apply. They’re copied into
+the generated project’s <code>.dex/manifest.toml</code> (where users can edit them),
+rendered with the project’s answers, and run in the project directory.</p>
+<pre><code class="language-toml">[hooks]
+pre_update  = "git stash --keep-index"   # runs before changes are planned
+post_update = "uv sync"                   # runs after changes are applied
+</code></pre>
+<p>Hooks prompt for confirmation unless <code>--no-prompt</code> is passed, and are non-fatal
+(a failure warns rather than aborting). Only <code>pre_update</code>/<code>post_update</code> are
+executed; the older <code>pre_scaffold</code>/<code>post_scaffold</code> keys are parsed but not run.
+For a command to run right after <code>dex init</code>, use <code>[on_success]</code> instead.</p>
 <h2 id="writing-template-files"><a class="header" href="#writing-template-files">Writing template files</a></h2>
 <p>Template files use <a href="https://jinja.palletsprojects.com/">Jinja2</a> syntax, rendered by <a href="https://github.com/mitsuhiko/minijinja">minijinja</a> in Rust. Use the <code>.j2</code> extension for any file that needs rendering.</p>
 <pre><code class="language-python"># src/{{ project_name }}/main.py.j2
