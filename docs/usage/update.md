@@ -13,7 +13,7 @@ dex update [OPTIONS]
 
 When you scaffold a project, `dex init` records state under `.dex/` (the
 template source, the ref it was generated from, and your answers), plus a
-rendered baseline in `.dex/cache/baseline/`.
+rendered baseline in `.dex/cache/baseline.json`.
 
 `dex update` renders the template twice with your recorded answers — once at the
 old ref (from the baseline cache) and once at the target ref — and performs a
@@ -82,5 +82,5 @@ locally.
   manifest.toml        # template source, ref, answers, hooks — commit this
   history.toml         # append-only log of applied updates — commit this
   .gitignore           # ignores cache/
-  cache/baseline/      # rendered baseline for the recorded ref (not committed)
+  cache/baseline.json  # rendered baseline for the recorded ref (not committed)
 ```

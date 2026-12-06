@@ -7,7 +7,7 @@
 //! ├── manifest.toml      # template source, ref, answers — update-critical state
 //! ├── history.toml       # append-only log of past updates
 //! ├── .gitignore         # ignores cache/
-//! └── cache/baseline/    # rendered tree at the recorded ref (offline baseline)
+//! └── cache/baseline.json # rendered tree at the recorded ref (offline baseline)
 //! ```
 
 pub mod baseline;

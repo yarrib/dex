@@ -142,6 +142,23 @@ fn init_default_template_no_prompt_creates_files() {
     );
 }
 
+/// Recursively list files under `dir` (test helper, no extra deps).
+fn walkdir_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap().filter_map(Result::ok) {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn init_writes_dex_update_state() {
     let base = tempfile::tempdir().unwrap();
@@ -167,9 +184,24 @@ fn init_writes_dex_update_state() {
         "expected .dex/.gitignore to ignore cache/"
     );
     assert!(
-        dex_dir.join("cache/baseline").is_dir(),
-        "expected .dex/cache/baseline/ rendered baseline"
+        dex_dir.join("cache/baseline.json").is_file(),
+        "expected .dex/cache/baseline.json rendered baseline"
     );
+    // The baseline must not be materialized as source files inside the
+    // project, or linters/test runners would process a duplicate copy.
+    let stray: Vec<_> = walkdir_files(&dex_dir)
+        .into_iter()
+        .filter(|p| {
+            ![
+                "manifest.toml",
+                "history.toml",
+                ".gitignore",
+                "baseline.json",
+            ]
+            .contains(&p.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+        })
+        .collect();
+    assert!(stray.is_empty(), "unexpected files under .dex/: {stray:?}");
 
     // Manifest records the embedded source and version-as-ref.
     let manifest_body = std::fs::read_to_string(&manifest).unwrap();

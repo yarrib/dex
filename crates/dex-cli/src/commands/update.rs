@@ -1,6 +1,6 @@
 //! `dex update` — re-apply template changes to an already-generated project.
 //!
-//! Renders the template at the recorded ref (from `.dex/cache/baseline/`) and
+//! Renders the template at the recorded ref (from `.dex/cache/baseline.json`) and
 //! at the target ref, then 3-way merges the delta into the working tree. Clean
 //! hunks apply silently; conflicts are written with standard git markers for
 //! the user to resolve. Local edits are never silently overwritten.

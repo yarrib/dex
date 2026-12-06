@@ -34,7 +34,7 @@ pub use context_graph::{
 pub use context_map::{ContextMap, write_context_map};
 pub use error::{AgentEnvError, ContextError, DexError, McpError, SkillError, UpdateError};
 pub use mcp::{McpClient, McpInstallPlan, apply_mcp_plan, build_client_config, plan_mcp_client};
-pub use scaffold::{RenderedTree, ScaffoldResult, render_tree, scaffold, write_tree};
+pub use scaffold::{RenderedTree, ScaffoldResult, render_tree, scaffold};
 pub use skills::{
     InstallResult, InstallTarget, SkillPack, SkillPackEntry, SkillSource, install_skills,
     list_packs, load_pack, load_pack_with_remote_fetch,

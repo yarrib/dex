@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::DexError;
 use crate::template::engine::TemplateEngine;
 use crate::template::{OnSuccessSpec, Template};
@@ -20,50 +22,12 @@ pub struct ScaffoldResult {
 /// `.j2` stripped) mapped to rendered content. Pure data — nothing on disk.
 ///
 /// This is the unit `dex update` compares: rendering the same template at two
-/// refs with the same answers yields two `RenderedTree`s to diff.
-#[derive(Debug, Default, PartialEq)]
+/// refs with the same answers yields two `RenderedTree`s to diff. It is
+/// serialized as a single data file for the update baseline cache — never
+/// written out as source files, which linters and test runners would pick up.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RenderedTree {
     pub files: BTreeMap<PathBuf, String>,
-}
-
-impl RenderedTree {
-    /// Read a previously written tree back from a directory (e.g. the
-    /// `.dex/cache/baseline/` written at init time).
-    pub fn from_dir(dir: &Path) -> Result<Self, DexError> {
-        let mut files = BTreeMap::new();
-
-        if !dir.is_dir() {
-            return Ok(Self { files });
-        }
-
-        for entry in walkdir::WalkDir::new(dir) {
-            let entry = entry.map_err(|e| DexError::Io {
-                path: dir.to_path_buf(),
-                source: std::io::Error::other(e),
-            })?;
-
-            if entry.file_type().is_file() {
-                let rel = entry
-                    .path()
-                    .strip_prefix(dir)
-                    .map_err(|e| DexError::Io {
-                        path: entry.path().to_path_buf(),
-                        source: std::io::Error::other(e),
-                    })?
-                    .to_path_buf();
-
-                let content =
-                    std::fs::read_to_string(entry.path()).map_err(|source| DexError::Io {
-                        path: entry.path().to_path_buf(),
-                        source,
-                    })?;
-
-                files.insert(rel, content);
-            }
-        }
-
-        Ok(Self { files })
-    }
 }
 
 /// One rendered template file, keeping the source path so write policies
@@ -133,41 +97,6 @@ pub fn render_tree(
         .map(|e| (e.dest, e.content))
         .collect();
     Ok(RenderedTree { files })
-}
-
-/// Write a rendered tree into a directory, creating parents as needed.
-/// Existing files are overwritten unconditionally. Returns the relative
-/// paths written.
-pub fn write_tree(tree: &RenderedTree, target_dir: &Path) -> Result<Vec<PathBuf>, DexError> {
-    if !target_dir.exists() {
-        std::fs::create_dir_all(target_dir).map_err(|source| DexError::Io {
-            path: target_dir.to_path_buf(),
-            source,
-        })?;
-    }
-
-    let mut written = Vec::new();
-
-    for (rel_path, content) in &tree.files {
-        let dest = target_dir.join(rel_path);
-
-        if let Some(parent) = dest.parent()
-            && !parent.exists()
-        {
-            std::fs::create_dir_all(parent).map_err(|source| DexError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
-
-        std::fs::write(&dest, content).map_err(|source| DexError::Io {
-            path: dest.clone(),
-            source,
-        })?;
-        written.push(rel_path.clone());
-    }
-
-    Ok(written)
 }
 
 /// Scaffold a project from a template into a target directory.
@@ -420,28 +349,6 @@ mod tests {
         let tree = render_tree(&template, &vars).unwrap();
         assert_eq!(tree.files.len(), 1);
         assert!(tree.files.contains_key(Path::new("README.md")));
-    }
-
-    #[test]
-    fn write_tree_and_from_dir_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut files = BTreeMap::new();
-        files.insert(PathBuf::from("a.txt"), "alpha\n".to_string());
-        files.insert(PathBuf::from("nested/b.txt"), "beta\n".to_string());
-        let tree = RenderedTree { files };
-
-        let written = write_tree(&tree, dir.path()).unwrap();
-        assert_eq!(written.len(), 2);
-
-        let read_back = RenderedTree::from_dir(dir.path()).unwrap();
-        assert_eq!(read_back, tree);
-    }
-
-    #[test]
-    fn from_dir_missing_directory_is_empty() {
-        let dir = tempfile::tempdir().unwrap();
-        let tree = RenderedTree::from_dir(&dir.path().join("nope")).unwrap();
-        assert!(tree.files.is_empty());
     }
 
     #[test]

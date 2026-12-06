@@ -271,7 +271,7 @@ dex init --template default --standards ./org-standards.toml
   manifest.toml        # template source, ref, answers, and update hooks
   history.toml         # append-only log of applied updates
   .gitignore           # ignores cache/
-  cache/baseline/      # the template rendered at the recorded ref (offline baseline)
+  cache/baseline.json  # the template rendered at the recorded ref (offline baseline)
 ```
 
 `manifest.toml` and `history.toml` are meant to be committed; `cache/` is

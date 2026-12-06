@@ -1,6 +1,6 @@
 //! Acquire the "old" and "new" rendered baselines an update diffs between.
 //!
-//! - **old baseline** (`A`): read from `.dex/cache/baseline/`, the tree that
+//! - **old baseline** (`A`): read from `.dex/cache/baseline.json`, the tree that
 //!   was rendered at the currently-recorded ref. Reading the cache — rather
 //!   than re-rendering an old template that may no longer exist — is what makes
 //!   updates work offline and for embedded templates whose old version is gone.
@@ -37,7 +37,7 @@ pub fn load_old_baseline(project_dir: &std::path::Path) -> Result<RenderedTree, 
     match load_baseline_cache(project_dir)? {
         Some(tree) => Ok(tree),
         None => Err(DexError::Update(UpdateError::BaselineUnavailable(
-            "no rendered baseline in .dex/cache/baseline/".to_string(),
+            "no rendered baseline at .dex/cache/baseline.json".to_string(),
         ))),
     }
 }
