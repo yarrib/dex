@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-99fa528e.js";
+            window.path_to_searchindex_js = "../searchindex-eeb122ae.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-757d38bb.js"></script>
+        <script src="../toc-fd2cd623.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -186,7 +186,7 @@ coding-assistant agnostic: it works with Claude Code, Cursor, Copilot, Claude
 Desktop, or any MCP client out of the box.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
 <pre><code>dex agent new [--sdk &lt;anthropic|openai|baml&gt;] [--runtime &lt;standard|durable&gt;]
-              [--dir &lt;path&gt;] [--no-prompt]
+              [--decisions &lt;none|jev|llm&gt;] [--dir &lt;path&gt;] [--no-prompt]
               [--preset &lt;profile&gt;] [--standards &lt;path&gt;]
 </code></pre>
 <p><code>dex agent new</code> is a thin wrapper over <code>dex init</code> that restricts template
@@ -221,7 +221,8 @@ HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos
 <tr><td><code>reads</code> / <code>writes</code></td><td>Data sources / sinks</td></tr>
 <tr><td><code>autonomous</code></td><td>Act without confirmation (bool)</td></tr>
 <tr><td><code>example_input</code> / <code>example_output</code> / <code>bad_output</code></td><td>Seeded into evals</td></tr>
-<tr><td><code>deploy_target</code></td><td><code>job</code> / <code>serving_endpoint</code></td></tr>
+<tr><td><code>deploy_target</code></td><td><code>job</code> / <code>serving_endpoint</code> (adds the serving resource)</td></tr>
+<tr><td><code>decision_backend</code></td><td><code>none</code> / <code>jev</code> / <code>llm</code> — see <a href="#decision-layer-jev">Decision layer</a> (<code>--decisions</code>)</td></tr>
 <tr><td><code>ai_tools</code></td><td>Multi-select: <code>claude</code>, <code>cursor</code>, <code>copilot</code>, <code>generic</code> (default: all)</td></tr>
 <tr><td><code>include_mcp</code></td><td>Write <code>.mcp.json</code> (default: true)</td></tr>
 </tbody>
@@ -302,6 +303,39 @@ created lazily, so <code>uv run pytest</code> works offline in a fresh project.<
 </tbody>
 </table>
 </div>
+<h2 id="decision-layer-jev"><a class="header" href="#decision-layer-jev">Decision layer (Jev)</a></h2>
+<p>Many agent steps aren’t generation — they’re decisions: <em>route this
+request</em>, <em>does it have side effects</em>, <em>how risky is it</em>. A <strong>decision model</strong>
+such as TypeSafe’s <a href="https://docs.typesafe.ai">Jev</a> answers those as typed
+values with calibrated probabilities, and can’t answer outside the options it
+is given. <code>--decisions</code> (the <code>decision_backend</code> variable, on every agent
+template including <code>agent-dbos</code>) adds a decision layer built around that idea:</p>
+<pre><code class="language-bash">dex agent new --sdk anthropic --decisions jev                 # Jev, escalating unsure answers to the LLM
+dex agent new --sdk openai --decisions llm                    # Jev-like, on the agent's own model
+dex agent new --sdk openai --runtime durable --decisions jev  # triage as a checkpointed DBOS step
+</code></pre>
+<ul>
+<li><strong><code>decisions/questions.toml</code></strong> — question sets using Jev’s primitives:
+<code>choice</code> (pick a label), <code>noul</code> (yes/no as P(yes)), and <code>score</code> (expected
+level on a rubric). Scaffolded with a <code>[triage]</code> set (<code>route</code>,
+<code>side_effects</code>, <code>risk</code>) seeded from your answers.</li>
+<li><strong><code>decide("triage", state)</code></strong> returns an <code>Answer</code> per question with
+<code>value</code>, <code>confidence</code>, <code>probabilities</code>, <code>backend</code>, and <code>escalated</code>.</li>
+<li><strong>Triage gate</strong> — before planning, the agent can refuse or ask to clarify
+(and, in the standard runtime, non-autonomous agents ask to confirm a side
+effect) without spending any generation. In <code>agent-dbos</code> triage is a DBOS
+step, so a recovered run keeps its decisions.</li>
+<li><strong><code>jev</code> backend</strong> — answers below <code>confidence_threshold</code> are re-asked of
+the LLM, and if Jev is unreachable the LLM answers everything
+(<code>escalate_on_error</code>); if that escalation fails, Jev’s answers stand. Needs
+<code>TYPESAFE_API_KEY</code>.</li>
+<li><strong><code>llm</code> backend</strong> — the same questions answered by the project’s own model,
+asked for a probability per option: no extra account, but the probabilities
+are self-reported, not calibrated. Switch to Jev later with
+<code>uv add typesafe-sdk</code> and <code>DECISION_BACKEND=jev</code>.</li>
+</ul>
+<p><code>decisions/__init__.py</code>, <code>jev.py</code> and <code>questions.toml</code> are identical in every
+agent template; only the LLM call underneath differs.</p>
 <h2 id="using-it-from-a-coding-assistant"><a class="header" href="#using-it-from-a-coding-assistant">Using it from a coding assistant</a></h2>
 <h3 id="claude-code--claude-desktop"><a class="header" href="#claude-code--claude-desktop">Claude Code / Claude Desktop</a></h3>
 <p>The scaffold writes <code>.mcp.json</code> and <code>.claude/commands/</code>. Open the directory
