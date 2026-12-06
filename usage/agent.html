@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3924541f.js";
+            window.path_to_searchindex_js = "../searchindex-99fa528e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-7751e53d.js"></script>
+        <script src="../toc-757d38bb.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -234,25 +234,31 @@ HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos
 ├── .mcp.json                     # registers `dex mcp serve` (if include_mcp)
 ├── dex.toml                      # [skills] packs = ["default", "agent-dev"]
 ├── databricks.yml                # DAB root config
-├── pyproject.toml
+├── .env.example                  # credentials + AGENT_* overrides
+├── pyproject.toml                # `agent` console script = the job entry point
+├── baml_src/                     # (baml only) typed functions + client config
 ├── src/my_agent/
-│   ├── agent.py                  # plan → act → review loop
+│   ├── agent.py                  # plan → act → review → gate
+│   ├── config.py                 # settings from AGENT_* env vars
+│   ├── llm.py                    # the only module that calls the model
 │   ├── prompts/
 │   │   ├── system.md
-│   │   ├── planning.md           # planner system prompt
-│   │   └── review.md             # reviewer system prompt
+│   │   ├── planning.md           # planner instructions
+│   │   └── review.md             # reviewer instructions
 │   └── tools/
-│       ├── __init__.py
-│       ├── planner.py            # Planner tool stub
-│       └── reviewer.py           # Reviewer tool stub
+│       ├── __init__.py           # discovery, schemas, ToolResult
+│       ├── planner.py            # planning step
+│       ├── reviewer.py           # structured review verdict
+│       └── example_tool.py       # replace with real tools
 ├── evals/
 │   ├── cases/
 │   │   ├── example.json
 │   │   └── guardrail.json        # negative case using bad_output
-│   └── run.py
-├── resources/                    # DAB job / serving endpoint
-└── tests/
+│   └── runner.py
+├── resources/                    # DAB job (+ serving endpoint)
+└── tests/                        # offline: fake model client, no API key
 </code></pre>
+<p>(This is the standard runtime; <code>--runtime durable</code> lays out <code>agent-dbos</code>.)</p>
 <p>Plus (installed automatically by the <code>on_success</code> hook, gated on <code>ai_tools</code>):</p>
 <ul>
 <li><code>.claude/commands/*.md</code>, <code>.claude/agents/*.md</code></li>
@@ -264,18 +270,38 @@ HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos
 <code>/build</code>, <code>/test</code>, <code>/lint</code> plus <code>/eval</code>, <code>/trace-review</code>, <code>/prompt-tune</code>,
 <code>/tool-add</code> and agent personas like <code>/planner</code>, <code>/safety-reviewer</code> surfaced
 natively in each assistant.</p>
-<h2 id="plan--act--review-loop"><a class="header" href="#plan--act--review-loop">Plan → Act → Review loop</a></h2>
-<p><code>agent.py</code> runs three phases and traces each artifact to MLflow:</p>
+<h2 id="plan--act--review--gate"><a class="header" href="#plan--act--review--gate">Plan → act → review → gate</a></h2>
+<p>In the standard runtime, <code>agent.py</code> runs the same loop for every SDK, as one
+MLflow <code>AGENT</code> trace:</p>
 <ol>
-<li><strong>Plan</strong> — the <code>Planner</code> tool renders <code>prompts/planning.md</code> and emits a
-structured plan (<code>plan.md</code> artifact).</li>
-<li><strong>Act</strong> — the primary SDK call produces a draft response using
-<code>prompts/system.md</code> + the plan as context (<code>draft.md</code> artifact).</li>
-<li><strong>Review</strong> — the <code>Reviewer</code> tool renders <code>prompts/review.md</code> and returns a
-verdict of <code>accept | revise | reject</code> (<code>review.md</code> artifact).</li>
+<li><strong>Plan</strong> — <code>tools/planner.py</code> writes an explicit plan from <code>prompts/planning.md</code>.</li>
+<li><strong>Act</strong> — <code>llm.act()</code> runs a real tool-use loop: every public, docstringed,
+type-hinted function in <code>tools/</code> is offered to the model with a
+pydantic-generated schema; arguments are validated, failures come back to
+the model as error results, and the loop stops after <code>AGENT_MAX_STEPS</code>.</li>
+<li><strong>Review</strong> — <code>tools/reviewer.py</code> returns a structured <code>Review</code>
+(<code>verdict</code>, <code>issues</code>, <code>rewrite</code>).</li>
+<li><strong>Gate</strong> — <code>accept</code> returns the draft, <code>revise</code> the rewrite, <code>reject</code> a
+refusal. If the review itself fails, the agent returns nothing it couldn’t
+verify (fail closed).</li>
 </ol>
-<p>For BAML, planning and review are typed BAML functions (<code>b.Plan</code>, <code>b.Review</code>)
-defined alongside the main function in <code>baml_src/&lt;project&gt;.baml</code>.</p>
+<p><code>run_detailed()</code> returns an <code>AgentResult</code> (output, verdict, plan, draft,
+issues, tool calls), which the eval runner uses so cases can assert on
+<code>allowed_verdicts</code> as well as content. Models are configured by environment
+(<code>AGENT_MODEL</code>, <code>AGENT_EFFORT</code>, <code>AGENT_MAX_STEPS</code>, …) and SDK clients are
+created lazily, so <code>uv run pytest</code> works offline in a fresh project.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th></th><th>Model (<code>AGENT_MODEL</code>)</th><th>Structured output</th><th>Tracing</th></tr>
+</thead>
+<tbody>
+<tr><td><code>anthropic</code></td><td><code>claude-opus-5-5</code></td><td><code>output_config.format</code> (JSON schema)</td><td><code>mlflow.anthropic.autolog()</code></td></tr>
+<tr><td><code>openai</code></td><td><code>gpt-5.5</code>; <code>OPENAI_BASE_URL</code> for Azure OpenAI or Databricks serving endpoints</td><td>strict <code>json_schema</code></td><td><code>mlflow.openai.autolog()</code></td></tr>
+<tr><td><code>baml</code></td><td><code>baml_src/clients.baml</code>, or a <code>provider/model</code> override</td><td>typed BAML functions</td><td>an <code>LLM</code> span per BAML call</td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="using-it-from-a-coding-assistant"><a class="header" href="#using-it-from-a-coding-assistant">Using it from a coding assistant</a></h2>
 <h3 id="claude-code--claude-desktop"><a class="header" href="#claude-code--claude-desktop">Claude Code / Claude Desktop</a></h3>
 <p>The scaffold writes <code>.mcp.json</code> and <code>.claude/commands/</code>. Open the directory
