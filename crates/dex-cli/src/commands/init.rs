@@ -5,18 +5,23 @@ use std::path::{Path, PathBuf};
 
 use clap::Args;
 use console::style;
-use dialoguer::{Confirm, Input, MultiSelect, Select};
+use dialoguer::Confirm;
 
 use dex_core::config::{
-    load_answers, load_dex_config, load_preset, load_standards, resolve_remote, save_answers,
+    RemoteSource, git_head_sha, load_answers, load_dex_config, load_preset, load_standards,
+    remote_cache_dir, resolve_remote, save_answers,
 };
 use dex_core::context_map::write_context_map;
 use dex_core::skills::InstallTarget;
 use dex_core::template::TemplateSource;
 use dex_core::template::registry::{list_templates, load_template};
 use dex_core::template::variables::VariableType;
-use dex_core::{DexError, scaffold};
+use dex_core::update::{SourceKind, SourceRef, record_project_state};
+use dex_core::{DexError, Template, scaffold};
 
+use crate::commands::prompting::{
+    evaluate_when, prompt_variable, skipped_default, toml_val_to_minijinja, toml_value_to_string,
+};
 use crate::commands::skills::install_template_skills;
 use crate::output;
 
@@ -107,6 +112,10 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
         HashMap::new()
     };
 
+    // Capture provenance before the registry borrow ends (needed later to
+    // record `.dex/manifest.toml`).
+    let origin = entry.origin.clone();
+
     // Load the template.
     let template = load_template(&entry.source, &args.template)?;
 
@@ -137,14 +146,7 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
         if let Some(when_expr) = &spec.when
             && !evaluate_when(when_expr, &variables)
         {
-            let default_val = match spec.var_type {
-                VariableType::Bool => {
-                    let b = effective_default.is_empty() || effective_default == "true";
-                    minijinja::Value::from(b)
-                }
-                _ => minijinja::Value::from(effective_default),
-            };
-            variables.insert(spec.name.clone(), default_val);
+            variables.insert(spec.name.clone(), skipped_default(spec, &effective_default));
             continue;
         }
 
@@ -156,8 +158,7 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
 
         // Answers file: overrides standards, preset, and defaults.
         if let Some(toml_val) = answers_prefills.get(&spec.name) {
-            let mj_val = toml_val_to_minijinja(toml_val);
-            variables.insert(spec.name.clone(), mj_val);
+            variables.insert(spec.name.clone(), toml_val_to_minijinja(toml_val));
             continue;
         }
 
@@ -167,103 +168,8 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
             continue;
         }
 
-        if args.no_prompt {
-            let val = match spec.var_type {
-                VariableType::Bool => {
-                    let b = effective_default.is_empty() || effective_default == "true";
-                    minijinja::Value::from(b)
-                }
-                VariableType::Choice => {
-                    let v = if effective_default.is_empty() {
-                        spec.choices
-                            .as_ref()
-                            .and_then(|c| c.first().cloned())
-                            .unwrap_or_default()
-                    } else {
-                        effective_default
-                    };
-                    minijinja::Value::from(v)
-                }
-                _ => minijinja::Value::from(effective_default),
-            };
-            variables.insert(spec.name.clone(), val);
-        } else {
-            let val = match spec.var_type {
-                VariableType::Choice => {
-                    let choices = spec.choices.as_deref().unwrap_or(&[]);
-                    let default_idx = choices
-                        .iter()
-                        .position(|c| c == &effective_default)
-                        .unwrap_or(0);
-                    let selection = Select::new()
-                        .with_prompt(&spec.prompt)
-                        .items(choices)
-                        .default(default_idx)
-                        .interact()
-                        .map_err(io_error)?;
-                    minijinja::Value::from(choices[selection].clone())
-                }
-                VariableType::Multi => {
-                    let choices = spec.choices.as_deref().unwrap_or(&[]);
-                    let preselected: Vec<&str> = effective_default
-                        .split(',')
-                        .map(|s| s.trim())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    let defaults: Vec<bool> = choices
-                        .iter()
-                        .map(|c| preselected.contains(&c.as_str()))
-                        .collect();
-                    let selections = MultiSelect::new()
-                        .with_prompt(&spec.prompt)
-                        .items(choices)
-                        .defaults(&defaults)
-                        .interact()
-                        .map_err(io_error)?;
-                    let picked: Vec<String> =
-                        selections.into_iter().map(|i| choices[i].clone()).collect();
-                    minijinja::Value::from(picked.join(","))
-                }
-                VariableType::Bool => {
-                    let default = effective_default.is_empty() || effective_default == "true";
-                    let answer = Confirm::new()
-                        .with_prompt(&spec.prompt)
-                        .default(default)
-                        .interact()
-                        .map_err(io_error)?;
-                    minijinja::Value::from(answer)
-                }
-                _ => {
-                    let mut input = Input::<String>::new().with_prompt(&spec.prompt);
-                    if !effective_default.is_empty() {
-                        input = input.default(effective_default.clone());
-                    }
-
-                    // Add validation if a pattern is defined.
-                    if let Some(pattern) = &spec.validate {
-                        let re = regex::Regex::new(pattern).ok();
-                        let pattern_str = pattern.clone();
-                        input = input.validate_with(move |val: &String| -> Result<(), String> {
-                            if let Some(ref re) = re {
-                                if re.is_match(val) {
-                                    Ok(())
-                                } else {
-                                    Err(format!(
-                                        "value '{val}' does not match pattern '{pattern_str}'"
-                                    ))
-                                }
-                            } else {
-                                Ok(())
-                            }
-                        });
-                    }
-
-                    let answer = input.interact_text().map_err(io_error)?;
-                    minijinja::Value::from(answer)
-                }
-            };
-            variables.insert(spec.name.clone(), val);
-        }
+        let val = prompt_variable(spec, &effective_default, args.no_prompt)?;
+        variables.insert(spec.name.clone(), val);
     }
 
     let result = scaffold(&template, &target, &variables)?;
@@ -309,6 +215,22 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
             console::style("created:").green(),
             console::style("dex.toml").cyan()
         );
+    }
+
+    // Record `.dex/` state (manifest + history + baseline cache) so this
+    // project can later be re-synced with `dex update`. Non-fatal: a scaffold
+    // that succeeded shouldn't be lost because state-recording hit an error.
+    {
+        let source = resolve_source_state(&origin, &template);
+        if let Err(e) = record_project_state(
+            &target,
+            &template,
+            &source,
+            env!("CARGO_PKG_VERSION"),
+            &variables,
+        ) {
+            output::print_warning(&format!("could not write .dex/ update state: {e}"));
+        }
     }
 
     // If the template suggests skill packs, install them now via the library
@@ -488,8 +410,54 @@ fn run_on_success(
 /// Registry entry for a discovered template.
 struct TemplateEntry {
     source: TemplateSource,
+    /// Where the template really came from — kept alongside `source` because
+    /// remotes are resolved to cache directories, which would otherwise lose
+    /// the URL needed for `.dex/manifest.toml`.
+    origin: TemplateOrigin,
     #[allow(dead_code)]
     description: String,
+}
+
+/// Provenance of a discovered template.
+#[derive(Clone)]
+enum TemplateOrigin {
+    Embedded,
+    LocalDir(PathBuf),
+    Remote(RemoteSource),
+}
+
+/// Resolve the manifest source fields for a template from its provenance.
+///
+/// - Embedded / local directory: `ref` is the template version.
+/// - Remote: `ref` is the resolved commit SHA read from the cache clone, so
+///   `dex update` can later render the exact same revision. Falls back to the
+///   template version if the SHA can't be read (e.g. cache is not a git repo).
+fn resolve_source_state(origin: &TemplateOrigin, template: &Template) -> SourceRef {
+    let version = template.meta.version.clone();
+    match origin {
+        TemplateOrigin::Embedded => SourceRef {
+            kind: SourceKind::Embedded,
+            location: None,
+            remote_name: None,
+            git_ref: version,
+        },
+        TemplateOrigin::LocalDir(path) => SourceRef {
+            kind: SourceKind::Directory,
+            location: Some(path.to_string_lossy().to_string()),
+            remote_name: None,
+            git_ref: version,
+        },
+        TemplateOrigin::Remote(remote) => {
+            let cache = remote_cache_dir().join(&remote.name);
+            let git_ref = git_head_sha(&cache).unwrap_or(version);
+            SourceRef {
+                kind: SourceKind::Remote,
+                location: Some(remote.url.clone()),
+                remote_name: Some(remote.name.clone()),
+                git_ref,
+            }
+        }
+    }
 }
 
 /// Collect all available templates from embedded + config + extra_dir.
@@ -502,6 +470,7 @@ fn collect_templates(extra_dir: Option<&Path>) -> Result<HashMap<String, Templat
             meta.name.clone(),
             TemplateEntry {
                 source: TemplateSource::Embedded,
+                origin: TemplateOrigin::Embedded,
                 description: meta.description,
             },
         );
@@ -509,16 +478,22 @@ fn collect_templates(extra_dir: Option<&Path>) -> Result<HashMap<String, Templat
 
     // 2. Config-based sources.
     let config = load_dex_config();
-    let mut dirs_to_scan: Vec<(PathBuf, TemplateSource)> = Vec::new();
+    let mut dirs_to_scan: Vec<(TemplateSource, TemplateOrigin)> = Vec::new();
 
     if let Some(dir) = &config.templates_dir {
-        dirs_to_scan.push((dir.clone(), TemplateSource::Directory(dir.clone())));
+        dirs_to_scan.push((
+            TemplateSource::Directory(dir.clone()),
+            TemplateOrigin::LocalDir(dir.clone()),
+        ));
     }
 
     for remote in &config.remotes {
         match resolve_remote(remote, true) {
             Ok(local) => {
-                dirs_to_scan.push((local.clone(), TemplateSource::Directory(local)));
+                dirs_to_scan.push((
+                    TemplateSource::Directory(local),
+                    TemplateOrigin::Remote(remote.clone()),
+                ));
             }
             Err(e) => {
                 output::print_warning(&format!("could not resolve remote '{}': {e}", remote.name));
@@ -529,18 +504,19 @@ fn collect_templates(extra_dir: Option<&Path>) -> Result<HashMap<String, Templat
     // 3. Extra dir (from extension).
     if let Some(dir) = extra_dir {
         dirs_to_scan.push((
-            dir.to_path_buf(),
             TemplateSource::Directory(dir.to_path_buf()),
+            TemplateOrigin::LocalDir(dir.to_path_buf()),
         ));
     }
 
-    for (_dir, source) in &dirs_to_scan {
+    for (source, origin) in &dirs_to_scan {
         if let Ok(metas) = list_templates(source) {
             for meta in metas {
                 registry.insert(
                     meta.name.clone(),
                     TemplateEntry {
                         source: source.clone(),
+                        origin: origin.clone(),
                         description: meta.description,
                     },
                 );
@@ -549,20 +525,6 @@ fn collect_templates(extra_dir: Option<&Path>) -> Result<HashMap<String, Templat
     }
 
     Ok(registry)
-}
-
-/// Convert a typed TOML value from an answers file into a minijinja Value.
-///
-/// Preserves bool → bool and string → string so that template conditionals
-/// behave correctly on replay.
-fn toml_val_to_minijinja(v: &toml::Value) -> minijinja::Value {
-    match v {
-        toml::Value::Boolean(b) => minijinja::Value::from(*b),
-        toml::Value::String(s) => minijinja::Value::from(s.clone()),
-        toml::Value::Integer(i) => minijinja::Value::from(*i),
-        toml::Value::Float(f) => minijinja::Value::from(*f),
-        _ => minijinja::Value::from(v.to_string()),
-    }
 }
 
 /// Coerce a pre-fill string (from a preset or standards file) into a typed
@@ -578,16 +540,6 @@ fn prefill_to_value(var_type: &VariableType, raw: &str) -> minijinja::Value {
     match var_type {
         VariableType::Bool => minijinja::Value::from(raw.is_empty() || raw == "true"),
         _ => minijinja::Value::from(raw.to_string()),
-    }
-}
-
-fn toml_value_to_string(v: &toml::Value) -> String {
-    match v {
-        toml::Value::String(s) => s.clone(),
-        toml::Value::Boolean(b) => b.to_string(),
-        toml::Value::Integer(i) => i.to_string(),
-        toml::Value::Float(f) => f.to_string(),
-        other => other.to_string(),
     }
 }
 
@@ -647,18 +599,6 @@ fn io_error(e: impl std::fmt::Display) -> DexError {
         path: PathBuf::from("<stdin>"),
         source: std::io::Error::other(e.to_string()),
     }
-}
-
-/// Evaluate a Jinja2 boolean expression against already-resolved variables.
-///
-/// Returns `true` if the expression evaluates to a truthy value, `false` otherwise
-/// (including on evaluation errors, so that a bad `when` expression silently skips
-/// the variable rather than crashing the prompt loop).
-fn evaluate_when(expr: &str, vars: &HashMap<String, minijinja::Value>) -> bool {
-    let env = minijinja::Environment::new();
-    let source = format!("{{% if {expr} %}}true{{% else %}}false{{% endif %}}");
-    env.render_str(&source, vars)
-        .is_ok_and(|r| r.trim() == "true")
 }
 
 #[cfg(test)]

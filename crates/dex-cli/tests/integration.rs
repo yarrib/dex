@@ -142,6 +142,83 @@ fn init_default_template_no_prompt_creates_files() {
     );
 }
 
+/// Recursively list files under `dir` (test helper, no extra deps).
+fn walkdir_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap().filter_map(Result::ok) {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn init_writes_dex_update_state() {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("statefulproj");
+    std::fs::create_dir(&project_dir).unwrap();
+
+    dex()
+        .args(["init", "--template", "default", "--no-prompt", "--dir"])
+        .arg(&project_dir)
+        .assert()
+        .success();
+
+    let dex_dir = project_dir.join(".dex");
+    let manifest = dex_dir.join("manifest.toml");
+    assert!(manifest.is_file(), "expected .dex/manifest.toml");
+    assert!(
+        dex_dir.join("history.toml").is_file(),
+        "expected .dex/history.toml"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dex_dir.join(".gitignore")).unwrap(),
+        "cache/\n",
+        "expected .dex/.gitignore to ignore cache/"
+    );
+    assert!(
+        dex_dir.join("cache/baseline.json").is_file(),
+        "expected .dex/cache/baseline.json rendered baseline"
+    );
+    // The baseline must not be materialized as source files inside the
+    // project, or linters/test runners would process a duplicate copy.
+    let stray: Vec<_> = walkdir_files(&dex_dir)
+        .into_iter()
+        .filter(|p| {
+            ![
+                "manifest.toml",
+                "history.toml",
+                ".gitignore",
+                "baseline.json",
+            ]
+            .contains(&p.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+        })
+        .collect();
+    assert!(stray.is_empty(), "unexpected files under .dex/: {stray:?}");
+
+    // Manifest records the embedded source and version-as-ref.
+    let manifest_body = std::fs::read_to_string(&manifest).unwrap();
+    assert!(
+        manifest_body.contains("name = \"default\""),
+        "manifest should record template name: {manifest_body}"
+    );
+    assert!(
+        manifest_body.contains("source = \"embedded\""),
+        "manifest should record embedded source: {manifest_body}"
+    );
+    assert!(
+        manifest_body.contains("[answers]"),
+        "manifest should have an [answers] section: {manifest_body}"
+    );
+}
+
 // --- dabs-platform preset matrix tests ---
 
 /// Path to the shipped `dabs-platform` presets file (guards the real presets).
@@ -1580,4 +1657,432 @@ fn mcp_scaffold_agent_supports_pydantic_ai() {
         let pyproject = std::fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
         assert!(pyproject.contains("pydantic-ai-slim"), "{runtime}");
     }
+}
+
+// --- dex update -------------------------------------------------------------
+
+/// Write a `demo` directory template at `<templates>/demo` with the given
+/// version and `files/` contents (relative path → contents).
+fn write_demo_template(templates: &std::path::Path, version: &str, files: &[(&str, &str)]) {
+    let demo = templates.join("demo");
+    let files_dir = demo.join("files");
+    // Rewrite the files/ dir from scratch so removed files really disappear.
+    if files_dir.exists() {
+        std::fs::remove_dir_all(&files_dir).unwrap();
+    }
+    std::fs::create_dir_all(&files_dir).unwrap();
+    std::fs::write(
+        demo.join("template.toml"),
+        format!(
+            "[template]\nname = \"demo\"\ndescription = \"demo\"\nversion = \"{version}\"\n\n\
+             [variables]\nproject_name = {{ prompt = \"Name\", default = \"demo\" }}\n"
+        ),
+    )
+    .unwrap();
+    for (rel, contents) in files {
+        let full = files_dir.join(rel);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(full, contents).unwrap();
+    }
+}
+
+/// Scaffold a `demo` project from a v0.1.0 directory template. Returns the
+/// tempdir guard (keep alive), the project dir, and the templates dir.
+fn init_demo_project(
+    files: &[(&str, &str)],
+) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+    let base = tempfile::tempdir().unwrap();
+    let templates = base.path().join("templates");
+    let xdg = base.path().join("xdg");
+    let project = base.path().join("proj");
+    std::fs::create_dir_all(templates.join("demo")).unwrap();
+    std::fs::create_dir_all(xdg.join("dex")).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+
+    write_demo_template(&templates, "0.1.0", files);
+    std::fs::write(
+        xdg.join("dex").join("config.toml"),
+        format!("[templates]\ndir = \"{}\"\n", templates.display()),
+    )
+    .unwrap();
+
+    dex()
+        .args(["init", "--template", "demo", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .assert()
+        .success();
+
+    (base, project, templates)
+}
+
+#[test]
+fn update_applies_template_changes() {
+    let (_base, project, templates) =
+        init_demo_project(&[("config.yml", "version: 1\n"), ("keep.txt", "keep\n")]);
+
+    // Bump to v0.2.0: edit config, add a file, delete keep.txt.
+    write_demo_template(
+        &templates,
+        "0.2.0",
+        &[("config.yml", "version: 2\n"), ("NEW.txt", "new\n")],
+    );
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "version: 2\n"
+    );
+    assert!(project.join("NEW.txt").is_file(), "new file not created");
+    assert!(!project.join("keep.txt").exists(), "deleted file survived");
+    assert!(
+        std::fs::read_to_string(project.join(".dex/manifest.toml"))
+            .unwrap()
+            .contains("ref = \"0.2.0\""),
+        "manifest ref not bumped"
+    );
+}
+
+#[test]
+fn update_preserves_unrelated_local_edits() {
+    let (_base, project, templates) = init_demo_project(&[
+        ("config.yml", "version: 1\n"),
+        ("README.md", "# demo\n\nintro\n"),
+    ]);
+
+    // User edits README (which the template does NOT change) and adds an
+    // untracked file.
+    std::fs::write(project.join("README.md"), "# demo\n\nMY OWN NOTES\n").unwrap();
+    std::fs::write(project.join("untracked.txt"), "mine\n").unwrap();
+
+    // Template only bumps config.yml.
+    write_demo_template(
+        &templates,
+        "0.2.0",
+        &[
+            ("config.yml", "version: 2\n"),
+            ("README.md", "# demo\n\nintro\n"),
+        ],
+    );
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+
+    // Local edits are byte-identical, no conflict markers introduced.
+    assert_eq!(
+        std::fs::read_to_string(project.join("README.md")).unwrap(),
+        "# demo\n\nMY OWN NOTES\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(project.join("untracked.txt")).unwrap(),
+        "mine\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "version: 2\n"
+    );
+}
+
+#[test]
+fn update_same_line_conflict_writes_markers() {
+    let (_base, project, templates) = init_demo_project(&[("config.yml", "shared: original\n")]);
+
+    // User edits the same line the template will change.
+    std::fs::write(project.join("config.yml"), "shared: mine\n").unwrap();
+
+    write_demo_template(&templates, "0.2.0", &[("config.yml", "shared: upstream\n")]);
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success(); // conflicts are a normal outcome, exit 0
+
+    let body = std::fs::read_to_string(project.join("config.yml")).unwrap();
+    assert!(body.contains("<<<<<<<"), "missing conflict markers: {body}");
+    assert!(body.contains("======="), "missing separator: {body}");
+    assert!(body.contains(">>>>>>>"), "missing closing marker: {body}");
+    assert!(body.contains("shared: mine"), "local edit lost: {body}");
+    assert!(body.contains("shared: upstream"), "upstream lost: {body}");
+}
+
+#[test]
+fn update_respects_local_deletion_of_upstream_changed_file() {
+    let (_base, project, templates) =
+        init_demo_project(&[("config.yml", "version: 1\n"), ("opt.txt", "orig\n")]);
+
+    // User deletes opt.txt locally.
+    std::fs::remove_file(project.join("opt.txt")).unwrap();
+
+    // Template changes opt.txt.
+    write_demo_template(
+        &templates,
+        "0.2.0",
+        &[("config.yml", "version: 1\n"), ("opt.txt", "changed\n")],
+    );
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+
+    // Deletion is respected — the file is not resurrected.
+    assert!(
+        !project.join("opt.txt").exists(),
+        "locally-deleted file was resurrected"
+    );
+}
+
+#[test]
+fn update_dry_run_writes_nothing() {
+    let (_base, project, templates) = init_demo_project(&[("config.yml", "version: 1\n")]);
+
+    write_demo_template(
+        &templates,
+        "0.2.0",
+        &[("config.yml", "version: 2\n"), ("NEW.txt", "new\n")],
+    );
+
+    dex()
+        .args(["update", "--dry-run", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+
+    // Nothing changed on disk.
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "version: 1\n"
+    );
+    assert!(!project.join("NEW.txt").exists(), "dry-run created a file");
+    assert!(
+        std::fs::read_to_string(project.join(".dex/manifest.toml"))
+            .unwrap()
+            .contains("ref = \"0.1.0\""),
+        "dry-run bumped the manifest ref"
+    );
+}
+
+#[test]
+fn update_without_manifest_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    // A plain directory with no .dex/ state.
+    std::fs::write(dir.path().join("file.txt"), "hi").unwrap();
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .failure();
+}
+
+/// `git -C <dir> <args>` returning trimmed stdout (test helper).
+fn git_stdout(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("git failed");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn write_remote_template(origin: &std::path::Path, version: &str, files: &[(&str, &str)]) {
+    let demo = origin.join("demo");
+    let files_dir = demo.join("files");
+    if files_dir.exists() {
+        std::fs::remove_dir_all(&files_dir).unwrap();
+    }
+    std::fs::create_dir_all(&files_dir).unwrap();
+    std::fs::write(
+        demo.join("template.toml"),
+        format!(
+            "[template]\nname = \"demo\"\ndescription = \"demo\"\nversion = \"{version}\"\n\n\
+             [variables]\nproject_name = {{ prompt = \"Name\", default = \"demo\" }}\n"
+        ),
+    )
+    .unwrap();
+    for (rel, contents) in files {
+        std::fs::write(files_dir.join(rel), contents).unwrap();
+    }
+}
+
+#[test]
+fn update_resolves_latest_remote_tag_and_cleans_worktrees() {
+    let base = tempfile::tempdir().unwrap();
+    let origin = base.path().join("origin");
+    let xdg = base.path().join("xdg");
+    let cache = base.path().join("cache");
+    let project = base.path().join("proj");
+    std::fs::create_dir_all(origin.join("demo")).unwrap();
+    std::fs::create_dir_all(xdg.join("dex")).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+
+    // Remote templates repo at v0.1.0.
+    git(&origin, &["init", "-q", "-b", "main"]);
+    write_remote_template(
+        &origin,
+        "0.1.0",
+        &[("config.yml", "version: 1\n"), ("keep.txt", "keep\n")],
+    );
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "-q", "-m", "v0.1.0"]);
+    git(&origin, &["tag", "v0.1.0"]);
+
+    std::fs::write(
+        xdg.join("dex").join("config.toml"),
+        format!(
+            "[templates]\nremotes = [{{ name = \"demo-remote\", url = \"{}\" }}]\n",
+            origin.display()
+        ),
+    )
+    .unwrap();
+
+    dex()
+        .args(["init", "--template", "demo", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("XDG_CACHE_HOME", &cache)
+        .assert()
+        .success();
+
+    let manifest = project.join(".dex/manifest.toml");
+    let ref_v1 = read_ref(&manifest);
+    assert_eq!(ref_v1.len(), 40, "init should pin a full commit SHA");
+
+    // Publish v0.2.0: change config, add a file, delete keep.txt.
+    write_remote_template(
+        &origin,
+        "0.2.0",
+        &[("config.yml", "version: 2\n"), ("NEW.txt", "new\n")],
+    );
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "-q", "-m", "v0.2.0"]);
+    git(&origin, &["tag", "v0.2.0"]);
+    let sha_v2 = git_stdout(&origin, &["rev-parse", "v0.2.0"]);
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("XDG_CACHE_HOME", &cache)
+        .assert()
+        .success();
+
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "version: 2\n"
+    );
+    assert!(project.join("NEW.txt").is_file());
+    assert!(!project.join("keep.txt").exists());
+    assert_eq!(
+        read_ref(&manifest),
+        sha_v2,
+        "update should pin the v0.2.0 SHA"
+    );
+
+    // The scratch worktree used to render the new ref must be cleaned up:
+    // only the cache clone's own (main) worktree remains.
+    let cache_repo = cache.join("dex/templates/demo-remote");
+    let worktrees = git_stdout(&cache_repo, &["worktree", "list"]);
+    assert_eq!(
+        worktrees.lines().count(),
+        1,
+        "leftover worktree(s): {worktrees}"
+    );
+
+    // Offline re-run: with the origin gone, resolve from the local cache and
+    // report up-to-date rather than erroring.
+    std::fs::remove_dir_all(&origin).unwrap();
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("XDG_CACHE_HOME", &cache)
+        .assert()
+        .success();
+}
+
+fn read_ref(manifest: &std::path::Path) -> String {
+    std::fs::read_to_string(manifest)
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("ref = "))
+        .map(|v| v.trim().trim_matches('"').to_string())
+        .expect("manifest has no ref")
+}
+
+#[test]
+fn update_runs_post_update_hook() {
+    // Template carries a post_update hook that renders against the answers.
+    let base = tempfile::tempdir().unwrap();
+    let templates = base.path().join("templates");
+    let xdg = base.path().join("xdg");
+    let project = base.path().join("proj");
+    std::fs::create_dir_all(templates.join("demo").join("files")).unwrap();
+    std::fs::create_dir_all(xdg.join("dex")).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+
+    let demo = templates.join("demo");
+    std::fs::write(
+        demo.join("template.toml"),
+        "[template]\nname = \"demo\"\ndescription = \"demo\"\nversion = \"0.1.0\"\n\n\
+         [variables]\nproject_name = { prompt = \"Name\", default = \"demo\" }\n\n\
+         [hooks]\npost_update = \"touch HOOK_RAN_{{ project_name }}\"\n",
+    )
+    .unwrap();
+    std::fs::write(demo.join("files").join("config.yml"), "version: 1\n").unwrap();
+    std::fs::write(
+        xdg.join("dex").join("config.toml"),
+        format!("[templates]\ndir = \"{}\"\n", templates.display()),
+    )
+    .unwrap();
+
+    dex()
+        .args(["init", "--template", "demo", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .assert()
+        .success();
+
+    // The hook is recorded in the manifest.
+    assert!(
+        std::fs::read_to_string(project.join(".dex/manifest.toml"))
+            .unwrap()
+            .contains("post_update"),
+        "manifest should record the post_update hook"
+    );
+
+    // Bump the template so the update is non-empty and the hook fires.
+    std::fs::write(
+        demo.join("template.toml"),
+        "[template]\nname = \"demo\"\ndescription = \"demo\"\nversion = \"0.2.0\"\n\n\
+         [variables]\nproject_name = { prompt = \"Name\", default = \"demo\" }\n\n\
+         [hooks]\npost_update = \"touch HOOK_RAN_{{ project_name }}\"\n",
+    )
+    .unwrap();
+    std::fs::write(demo.join("files").join("config.yml"), "version: 2\n").unwrap();
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+
+    // The hook ran with `{{ project_name }}` rendered from the answers.
+    assert!(
+        project.join("HOOK_RAN_proj").exists(),
+        "post_update hook did not run (or wasn't rendered)"
+    );
 }

@@ -17,6 +17,8 @@ enum Cli {
     AgentEnv(commands::agent_env::AgentEnvArgs),
     /// Add a composable trait to an existing project.
     Add(commands::add::AddArgs),
+    /// Re-apply template changes to an existing project.
+    Update(commands::update::UpdateArgs),
     /// Manage and install AI agent skill packs.
     Skills(commands::skills::SkillsArgs),
     /// MCP server for AI tool integration.
@@ -40,6 +42,7 @@ fn main() {
         Cli::Agent(args) => commands::agent::run(args),
         Cli::AgentEnv(args) => commands::agent_env::run(args),
         Cli::Add(args) => commands::add::run(args),
+        Cli::Update(args) => commands::update::run(args),
         Cli::Skills(args) => commands::skills::run(args),
         Cli::Mcp(args) => commands::mcp::run(args),
         Cli::Templates(args) => commands::templates::run(args),
