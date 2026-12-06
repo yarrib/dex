@@ -1,0 +1,87 @@
+"""TypeSafe Jev backend — https://docs.typesafe.ai
+
+Jev is a "System One" decision model: it answers typed questions with
+calibrated probabilities and can't return anything outside the options given.
+Needs `typesafe-sdk` (`uv add typesafe-sdk`) and `TYPESAFE_API_KEY`.
+
+Pin `model` to a versioned id (e.g. `jev-1.13.0`) in `questions.toml` once
+you've tuned `confidence_threshold` against it — `jev-latest` moves.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from functools import cached_property
+from typing import Any
+
+from {{ project_name }}.decisions import (
+    Answer,
+    DecisionError,
+    Question,
+    State,
+    noul_answer,
+)
+
+
+class JevBackend:
+    name = "jev"
+
+    def __init__(self, model: str, noul_threshold: float, timeout: float | None = None):
+        self.model = model
+        self.noul_threshold = noul_threshold
+        self.timeout = timeout
+
+    @cached_property
+    def _client(self) -> Any:
+        try:
+            from typesafe_sdk import TypeSafeClient, TypeSafeError
+        except ImportError as e:
+            raise DecisionError("the jev backend needs typesafe-sdk: `uv add typesafe-sdk`") from e
+        try:
+            # Reads TYPESAFE_API_KEY (and TYPESAFE_BASE_URL) from the environment.
+            return TypeSafeClient(model=self.model, timeout=self.timeout)
+        except TypeSafeError as e:
+            raise DecisionError(str(e)) from e
+
+    def answer(self, state: State, questions: Sequence[Question]) -> dict[str, Answer]:
+        from typesafe_sdk import TypeSafeError
+
+        client = self._client
+        try:
+            response = client.system_one(
+                state=state, questions={q.name: _to_jev(q) for q in questions}
+            )
+        except TypeSafeError as e:
+            raise DecisionError(f"Jev request failed: {e}") from e
+
+        answers: dict[str, Answer] = {}
+        for q in questions:
+            raw = response.answers.get(q.name)
+            if raw is None:
+                continue  # reported as missing by decide()
+            if q.kind == "noul":
+                answers[q.name] = noul_answer(q, raw.noul, self.noul_threshold, self.name)
+            else:
+                answers[q.name] = Answer(
+                    question=q.name,
+                    kind=q.kind,
+                    value=raw.choice if q.kind == "choice" else raw.score,
+                    confidence=raw.confidence,
+                    probabilities={str(k): v for k, v in raw.probabilities.items()},
+                    backend=self.name,
+                )
+        return answers
+
+
+def _to_jev(question: Question) -> Any:
+    from typesafe_sdk import Choice, Noul, Score
+
+    if question.kind == "choice":
+        return Choice(instructions=question.instructions, criteria=question.criteria)
+    if question.kind == "score":
+        return Score(instructions=question.instructions, criteria=question.criteria)
+    criteria = question.criteria or {}
+    return Noul(
+        instructions=question.instructions,
+        criteria={"true": criteria.get("yes"), "false": criteria.get("no")} if criteria else None,
+    )

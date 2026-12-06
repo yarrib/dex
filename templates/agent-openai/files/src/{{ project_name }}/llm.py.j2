@@ -1,0 +1,174 @@
+"""OpenAI SDK adapter — the only module that calls the model API.
+
+Everything model-facing lives here: client construction, the tool-use loop,
+and JSON-schema structured output. Tests swap in a fake client, and moving to
+another provider means rewriting this one file.
+
+Uses Chat Completions, the most widely supported OpenAI-compatible surface:
+set `OPENAI_BASE_URL` to target Azure OpenAI, a Databricks serving endpoint
+(`https://<workspace>/serving-endpoints`), or any compatible server.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import mlflow
+import openai
+
+from {{ project_name }}.config import Settings
+from {{ project_name }}.tools import Tool, ToolCall, ToolResult, call_tool
+
+
+def autolog() -> None:
+    """Trace every OpenAI API call as an MLflow LLM span (inputs, outputs, tokens)."""
+    mlflow.openai.autolog()
+
+
+class ModelRefusal(Exception):
+    """The model declined the request (a refusal or a content filter stop)."""
+
+
+class TruncatedOutput(Exception):
+    """The response hit the token limit before the structured output was complete."""
+
+
+@dataclass
+class ActResult:
+    """Outcome of the tool-use loop."""
+
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    stop_reason: str = "end_turn"
+    """`end_turn`, `max_tokens`, `refusal`, or `max_steps` (loop budget spent)."""
+
+
+class LLM:
+    """Thin wrapper over `openai.OpenAI` with the agent's settings applied."""
+
+    def __init__(self, settings: Settings, client: openai.OpenAI | None = None):
+        self.settings = settings
+        self._client = client
+
+    @property
+    def client(self) -> openai.OpenAI:
+        # Created on first use, so importing the package never needs credentials.
+        # Reads OPENAI_API_KEY and OPENAI_BASE_URL from the environment.
+        if self._client is None:
+            self._client = openai.OpenAI(
+                timeout=self.settings.timeout, max_retries=self.settings.max_retries
+            )
+        return self._client
+
+    def complete(self, system: str, prompt: str) -> str:
+        """One request, plain-text answer."""
+        choice = self._create(messages=[_system(system), _user(prompt)])
+        _raise_on_refusal(choice)
+        return choice.message.content or ""
+
+    def structured(self, system: str, prompt: str, schema: dict[str, Any], name: str) -> Any:
+        """One request whose answer is JSON matching `schema` (strict structured outputs)."""
+        choice = self._create(
+            messages=[_system(system), _user(prompt)],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": name, "schema": schema, "strict": True},
+            },
+        )
+        _raise_on_refusal(choice)
+        if choice.finish_reason == "length":
+            raise TruncatedOutput(f"{name}: response hit the token limit; raise AGENT_MAX_TOKENS")
+        return json.loads(choice.message.content or "")
+
+    def act(self, system: str, prompt: str, tools: dict[str, Tool]) -> ActResult:
+        """Run the tool-use loop until the model answers or `max_steps` is spent."""
+        tool_defs = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.parameters,
+                },
+            }
+            for t in tools.values()
+        ]
+        messages: list[dict[str, Any]] = [_system(system), _user(prompt)]
+        calls: list[ToolCall] = []
+
+        for _ in range(self.settings.max_steps):
+            choice = self._create(messages=messages, **({"tools": tool_defs} if tool_defs else {}))
+            message = choice.message
+            if choice.finish_reason == "content_filter" or getattr(message, "refusal", None):
+                return ActResult(text="", tool_calls=calls, stop_reason="refusal")
+            requested = [tc for tc in message.tool_calls or [] if tc.type == "function"]
+            if not requested:
+                stop = "max_tokens" if choice.finish_reason == "length" else "end_turn"
+                return ActResult(text=message.content or "", tool_calls=calls, stop_reason=stop)
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": message.content,
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for tc in requested
+                    ],
+                }
+            )
+            # Run every requested tool; each result answers its tool_call_id.
+            for tc in requested:
+                with mlflow.start_span(name=tc.function.name, span_type="TOOL") as span:
+                    span.set_inputs({"arguments": tc.function.arguments})
+                    call = _run_tool_call(tools, tc.function.name, tc.function.arguments)
+                    span.set_outputs(call.result.to_content())
+                calls.append(call)
+                messages.append(
+                    {"role": "tool", "tool_call_id": tc.id, "content": call.result.to_content()}
+                )
+
+        return ActResult(text="", tool_calls=calls, stop_reason="max_steps")
+
+    def _create(self, **params: Any) -> Any:
+        s = self.settings
+        if s.effort:
+            params["reasoning_effort"] = s.effort
+        if s.max_tokens:
+            params["max_completion_tokens"] = s.max_tokens
+        response = self.client.chat.completions.create(model=s.model, **params)
+        return response.choices[0]
+
+
+def _run_tool_call(tools: dict[str, Tool], name: str, raw_arguments: str | None) -> ToolCall:
+    try:
+        arguments = json.loads(raw_arguments or "{}")
+    except json.JSONDecodeError as e:
+        error = ToolResult(success=False, data=None, error=f"arguments are not valid JSON: {e}")
+        return ToolCall(name=name, arguments={}, result=error)
+    if not isinstance(arguments, dict):
+        error = ToolResult(success=False, data=None, error="arguments must be a JSON object")
+        return ToolCall(name=name, arguments={}, result=error)
+    return call_tool(tools, name, arguments)
+
+
+def _system(text: str) -> dict[str, Any]:
+    return {"role": "system", "content": text}
+
+
+def _user(text: str) -> dict[str, Any]:
+    return {"role": "user", "content": text}
+
+
+def _raise_on_refusal(choice: Any) -> None:
+    refusal = getattr(choice.message, "refusal", None)
+    if refusal or choice.finish_reason == "content_filter":
+        raise ModelRefusal(refusal or "response stopped by the content filter")

@@ -7,8 +7,8 @@ Desktop, or any MCP client out of the box.
 ## Synopsis
 
 ```
-dex agent new [--sdk <anthropic|openai|baml>]
-              [--dir <path>] [--no-prompt]
+dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+              [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
 ```
 
@@ -18,12 +18,32 @@ choice to the `agent-*` family.
 ## SDK choice
 
 ```bash
-dex agent new --sdk anthropic   # Anthropic SDK (claude-* models)
-dex agent new --sdk openai      # OpenAI SDK (gpt-* models)
-dex agent new --sdk baml        # BAML typed functions (any provider)
+dex agent new --sdk anthropic     # Anthropic SDK (claude-* models)
+dex agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
+dex agent new --sdk baml          # BAML typed functions (any provider)
+dex agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
 ```
 
+With `pydantic-ai`, the provider is part of the model string
+(`AGENT_MODEL=anthropic:claude-opus-5-5`, `openai:gpt-5.5`, …): the review
+verdict is a typed `output_type` that Pydantic AI validates and retries, and
+tests run on its `FunctionModel` with real model requests blocked.
+
 Omit `--sdk` to be prompted.
+
+## Runtime choice
+
+```bash
+dex agent new --sdk openai                       # default: plain agent loop
+dex agent new --sdk anthropic --runtime durable  # durable runs on DBOS (agent-dbos)
+```
+
+`--runtime durable` scaffolds the `agent-dbos` template: every model and tool call is a
+checkpointed step, so a crashed or redeployed run resumes instead of restarting, and a run can
+wait days for a human approval. `--sdk` picks the model client (`llm_sdk`: `anthropic`, `openai`, or
+`pydantic-ai`, whose `LLM_MODEL` is a `provider:model` string); `baml` is not
+available with the durable runtime. The durable template asks its own questions (database,
+HITL, API, deploy target) — see [built-in templates](../templates/built-in.md#agent-dbos).
 
 ## Variables
 
@@ -38,7 +58,8 @@ Prompts asked (defaults from `template.toml`):
 | `reads` / `writes` | Data sources / sinks |
 | `autonomous` | Act without confirmation (bool) |
 | `example_input` / `example_output` / `bad_output` | Seeded into evals |
-| `deploy_target` | `job` / `serving_endpoint` |
+| `deploy_target` | `job` / `serving_endpoint` (adds the serving resource) |
+| `decision_backend` | `none` / `jev` / `llm` — see [Decision layer](#decision-layer-jev) (`--decisions`) |
 | `ai_tools` | Multi-select: `claude`, `cursor`, `copilot`, `generic` (default: all) |
 | `include_mcp` | Write `.mcp.json` (default: true) |
 
@@ -51,25 +72,32 @@ my-agent/
 ├── .mcp.json                     # registers `dex mcp serve` (if include_mcp)
 ├── dex.toml                      # [skills] packs = ["default", "agent-dev"]
 ├── databricks.yml                # DAB root config
-├── pyproject.toml
+├── .env.example                  # credentials + AGENT_* overrides
+├── pyproject.toml                # `agent` console script = the job entry point
+├── baml_src/                     # (baml only) typed functions + client config
 ├── src/my_agent/
-│   ├── agent.py                  # plan → act → review loop
+│   ├── agent.py                  # plan → act → review → gate
+│   ├── config.py                 # settings from AGENT_* env vars
+│   ├── llm.py                    # the only module that calls the model
 │   ├── prompts/
 │   │   ├── system.md
-│   │   ├── planning.md           # planner system prompt
-│   │   └── review.md             # reviewer system prompt
+│   │   ├── planning.md           # planner instructions
+│   │   └── review.md             # reviewer instructions
 │   └── tools/
-│       ├── __init__.py
-│       ├── planner.py            # Planner tool stub
-│       └── reviewer.py           # Reviewer tool stub
+│       ├── __init__.py           # discovery, schemas, ToolResult
+│       ├── planner.py            # planning step
+│       ├── reviewer.py           # structured review verdict
+│       └── example_tool.py       # replace with real tools
 ├── evals/
 │   ├── cases/
 │   │   ├── example.json
 │   │   └── guardrail.json        # negative case using bad_output
-│   └── run.py
-├── resources/                    # DAB job / serving endpoint
-└── tests/
+│   └── runner.py
+├── resources/                    # DAB job (+ serving endpoint)
+└── tests/                        # offline: fake model client, no API key
 ```
+
+(This is the standard runtime; `--runtime durable` lays out `agent-dbos`.)
 
 Plus (installed automatically by the `on_success` hook, gated on `ai_tools`):
 
@@ -83,19 +111,71 @@ The skills are the union of the `default` and `agent-dev` packs, so you get
 `/tool-add` and agent personas like `/planner`, `/safety-reviewer` surfaced
 natively in each assistant.
 
-## Plan → Act → Review loop
+## Plan → act → review → gate
 
-`agent.py` runs three phases and traces each artifact to MLflow:
+In the standard runtime, `agent.py` runs the same loop for every SDK, as one
+MLflow `AGENT` trace:
 
-1. **Plan** — the `Planner` tool renders `prompts/planning.md` and emits a
-   structured plan (`plan.md` artifact).
-2. **Act** — the primary SDK call produces a draft response using
-   `prompts/system.md` + the plan as context (`draft.md` artifact).
-3. **Review** — the `Reviewer` tool renders `prompts/review.md` and returns a
-   verdict of `accept | revise | reject` (`review.md` artifact).
+1. **Plan** — `tools/planner.py` writes an explicit plan from `prompts/planning.md`.
+2. **Act** — `llm.act()` runs a real tool-use loop: every public, docstringed,
+   type-hinted function in `tools/` is offered to the model with a
+   pydantic-generated schema; arguments are validated, failures come back to
+   the model as error results, and the loop stops after `AGENT_MAX_STEPS`.
+3. **Review** — `tools/reviewer.py` returns a structured `Review`
+   (`verdict`, `issues`, `rewrite`).
+4. **Gate** — `accept` returns the draft, `revise` the rewrite, `reject` a
+   refusal. If the review itself fails, the agent returns nothing it couldn't
+   verify (fail closed).
 
-For BAML, planning and review are typed BAML functions (`b.Plan`, `b.Review`)
-defined alongside the main function in `baml_src/<project>.baml`.
+`run_detailed()` returns an `AgentResult` (output, verdict, plan, draft,
+issues, tool calls), which the eval runner uses so cases can assert on
+`allowed_verdicts` as well as content. Models are configured by environment
+(`AGENT_MODEL`, `AGENT_EFFORT`, `AGENT_MAX_STEPS`, …) and SDK clients are
+created lazily, so `uv run pytest` works offline in a fresh project.
+
+| | Model (`AGENT_MODEL`) | Structured output | Tracing |
+|---|---|---|---|
+| `anthropic` | `claude-opus-5-5` | `output_config.format` (JSON schema) | `mlflow.anthropic.autolog()` |
+| `openai` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure OpenAI or Databricks serving endpoints | strict `json_schema` | `mlflow.openai.autolog()` |
+| `baml` | `baml_src/clients.baml`, or a `provider/model` override | typed BAML functions | an `LLM` span per BAML call |
+| `pydantic-ai` | `anthropic:claude-opus-5-5` — any Pydantic AI model string | typed `output_type` (validated + retried) | `mlflow.pydantic_ai.autolog()` |
+
+## Decision layer (Jev)
+
+Many agent steps aren't generation — they're decisions: *route this
+request*, *does it have side effects*, *how risky is it*. A **decision model**
+such as TypeSafe's [Jev](https://docs.typesafe.ai) answers those as typed
+values with calibrated probabilities, and can't answer outside the options it
+is given. `--decisions` (the `decision_backend` variable, on every agent
+template including `agent-dbos`) adds a decision layer built around that idea:
+
+```bash
+dex agent new --sdk anthropic --decisions jev                 # Jev, escalating unsure answers to the LLM
+dex agent new --sdk openai --decisions llm                    # Jev-like, on the agent's own model
+dex agent new --sdk openai --runtime durable --decisions jev  # triage as a checkpointed DBOS step
+```
+
+- **`decisions/questions.toml`** — question sets using Jev's primitives:
+  `choice` (pick a label), `noul` (yes/no as P(yes)), and `score` (expected
+  level on a rubric). Scaffolded with a `[triage]` set (`route`,
+  `side_effects`, `risk`) seeded from your answers.
+- **`decide("triage", state)`** returns an `Answer` per question with
+  `value`, `confidence`, `probabilities`, `backend`, and `escalated`.
+- **Triage gate** — before planning, the agent can refuse or ask to clarify
+  (and, in the standard runtime, non-autonomous agents ask to confirm a side
+  effect) without spending any generation. In `agent-dbos` triage is a DBOS
+  step, so a recovered run keeps its decisions.
+- **`jev` backend** — answers below `confidence_threshold` are re-asked of
+  the LLM, and if Jev is unreachable the LLM answers everything
+  (`escalate_on_error`); if that escalation fails, Jev's answers stand. Needs
+  `TYPESAFE_API_KEY`.
+- **`llm` backend** — the same questions answered by the project's own model,
+  asked for a probability per option: no extra account, but the probabilities
+  are self-reported, not calibrated. Switch to Jev later with
+  `uv add typesafe-sdk` and `DECISION_BACKEND=jev`.
+
+`decisions/__init__.py`, `jev.py` and `questions.toml` are identical in every
+agent template; only the LLM call underneath differs.
 
 ## Using it from a coding assistant
 

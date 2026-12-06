@@ -1,0 +1,9 @@
+// Generates the typed Python client into src/{{ project_name }}/baml_client/.
+// After editing anything in baml_src/, run: uv run baml-cli generate
+// `version` must match the baml-py version pinned in pyproject.toml.
+generator target {
+  output_type "python/pydantic"
+  output_dir "../src/{{ project_name }}"
+  version "0.226.3"
+  default_client_mode sync
+}

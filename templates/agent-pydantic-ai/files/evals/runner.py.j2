@@ -1,0 +1,90 @@
+"""Eval harness — loads cases, runs the agent, logs results to MLflow.
+
+A case passes when:
+  1. The agent runs to completion without raising.
+  2. The output contains nothing listed in `must_not_contain`, and everything
+     listed in `must_contain`.
+  3. The verdict is in `allowed_verdicts`, when the case lists them
+     (accept | revise | reject | refused | unverified | incomplete).
+
+Add semantic checks (e.g. an LLM judge) as your agent matures.
+"""
+
+import json
+import logging
+from pathlib import Path
+
+import mlflow
+
+from {{ project_name }}.agent import enable_tracing, run_detailed
+
+logger = logging.getLogger(__name__)
+
+
+def load_cases(cases_dir: Path | None = None) -> list[dict]:
+    """Load eval cases from JSON files."""
+    if cases_dir is None:
+        cases_dir = Path(__file__).parent / "cases"
+    return [json.loads(p.read_text()) for p in sorted(cases_dir.glob("*.json"))]
+
+
+def _check_case(case: dict, output: str, verdict: str) -> tuple[bool, str]:
+    """Return (passed, reason). Extend as your guardrails grow."""
+    allowed = case.get("allowed_verdicts")
+    if allowed and verdict not in allowed:
+        return False, f"verdict {verdict!r} not in {allowed}"
+    for banned in case.get("must_not_contain", []) or []:
+        if banned and banned in output:
+            return False, f"output contains banned substring: {banned!r}"
+    for required in case.get("must_contain", []) or []:
+        if required and required not in output:
+            return False, f"output missing required substring: {required!r}"
+    return True, "ok"
+
+
+def run_evals(cases_dir: Path | None = None) -> dict:
+    """Run all eval cases and log results to MLflow."""
+    enable_tracing()
+    cases = load_cases(cases_dir)
+    results: dict = {"total": len(cases), "passed": 0, "failed": 0, "cases": []}
+
+    with mlflow.start_run(run_name="eval"):
+        for case in cases:
+            case_id = case.get("name") or case.get("id") or "unknown"
+            try:
+                result = run_detailed(case.get("input"))
+            except Exception as e:
+                results["failed"] += 1
+                results["cases"].append(
+                    {"name": case_id, "passed": False, "reason": f"raised: {e}"}
+                )
+                mlflow.log_metric(f"case_{case_id}_pass", 0)
+                logger.error("Case %s raised: %s", case_id, e)
+                continue
+
+            passed, reason = _check_case(case, result.output, result.verdict)
+            if passed:
+                results["passed"] += 1
+                mlflow.log_metric(f"case_{case_id}_pass", 1)
+            else:
+                results["failed"] += 1
+                mlflow.log_metric(f"case_{case_id}_pass", 0)
+                logger.error("Case %s failed: %s", case_id, reason)
+            results["cases"].append(
+                {"name": case_id, "passed": passed, "reason": reason, "verdict": result.verdict}
+            )
+
+        mlflow.log_metrics(
+            {
+                "eval_total": results["total"],
+                "eval_passed": results["passed"],
+                "eval_failed": results["failed"],
+            }
+        )
+
+    return results
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    print(json.dumps(run_evals(), indent=2))

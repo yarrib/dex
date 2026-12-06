@@ -1,32 +1,25 @@
-"""Planner tool — produces an explicit plan for a request."""
+"""Planner — produces an explicit plan for a request before any action."""
 
 from pathlib import Path
 
-import anthropic
+import mlflow
+
+from {{ project_name }}.llm import LLM
 
 from . import ToolResult
 
-_PLANNING_PROMPT = (
-    Path(__file__).parent.parent / "prompts" / "planning.md"
-).read_text()
-
-_client = anthropic.Anthropic()
+_PLANNING_PROMPT = (Path(__file__).parent.parent / "prompts" / "planning.md").read_text()
 
 
-def plan(request: str) -> ToolResult:
+@mlflow.trace(span_type="CHAIN")
+def plan(request: str, llm: LLM) -> ToolResult:
     """Produce a plan for the given request before any action is taken.
 
     Returns a ToolResult whose data is the plan text in the format defined by
-    `prompts/planning.md`. The caller is expected to execute the plan step by
-    step, recording tool calls and results for later review.
+    `prompts/planning.md`. The plan is advisory: the act step receives it as
+    context, and the reviewer checks the draft against it.
     """
     try:
-        response = _client.messages.create(
-            model="claude-opus-4-5",
-            max_tokens=1024,
-            system=_PLANNING_PROMPT,
-            messages=[{"role": "user", "content": request}],
-        )
-        return ToolResult(success=True, data=response.content[0].text)
+        return ToolResult(success=True, data=llm.complete(_PLANNING_PROMPT, request))
     except Exception as e:
         return ToolResult(success=False, data=None, error=str(e))

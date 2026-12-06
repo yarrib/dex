@@ -1,0 +1,146 @@
+"""Anthropic SDK adapter — the only module that calls the model API.
+
+Everything model-facing lives here: client construction, the tool-use loop,
+and JSON-schema structured output. Tests swap in a fake client, and moving to
+another provider means rewriting this one file.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import anthropic
+import mlflow
+
+from {{ project_name }}.config import Settings
+from {{ project_name }}.tools import Tool, ToolCall, call_tool
+
+
+def autolog() -> None:
+    """Trace every Anthropic API call as an MLflow LLM span (inputs, outputs, tokens)."""
+    mlflow.anthropic.autolog()
+
+
+class ModelRefusal(Exception):
+    """The model declined the request (`stop_reason == "refusal"`)."""
+
+
+class TruncatedOutput(Exception):
+    """The response hit `max_tokens` before the structured output was complete."""
+
+
+@dataclass
+class ActResult:
+    """Outcome of the tool-use loop."""
+
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    stop_reason: str = "end_turn"
+    """`end_turn`, `max_tokens`, `refusal`, or `max_steps` (loop budget spent)."""
+
+
+class LLM:
+    """Thin wrapper over `anthropic.Anthropic` with the agent's settings applied."""
+
+    def __init__(self, settings: Settings, client: anthropic.Anthropic | None = None):
+        self.settings = settings
+        self._client = client
+
+    @property
+    def client(self) -> anthropic.Anthropic:
+        # Created on first use, so importing the package never needs credentials.
+        if self._client is None:
+            self._client = anthropic.Anthropic(
+                timeout=self.settings.timeout, max_retries=self.settings.max_retries
+            )
+        return self._client
+
+    def complete(self, system: str, prompt: str) -> str:
+        """One request, plain-text answer."""
+        response = self._create(system=system, messages=[_user(prompt)])
+        _raise_on_refusal(response)
+        return _text(response)
+
+    def structured(self, system: str, prompt: str, schema: dict[str, Any], name: str) -> Any:
+        """One request whose answer is JSON matching `schema` (structured outputs).
+
+        `name` labels the schema for providers that require one; Anthropic doesn't.
+        """
+        response = self._create(
+            system=system,
+            messages=[_user(prompt)],
+            output_config={"format": {"type": "json_schema", "schema": schema}},
+        )
+        _raise_on_refusal(response)
+        if response.stop_reason == "max_tokens":
+            raise TruncatedOutput(f"{name}: response hit max_tokens; raise AGENT_MAX_TOKENS")
+        return json.loads(_text(response))
+
+    def act(self, system: str, prompt: str, tools: dict[str, Tool]) -> ActResult:
+        """Run the tool-use loop until the model answers or `max_steps` is spent."""
+        tool_defs = [
+            {"name": t.name, "description": t.description, "input_schema": t.parameters}
+            for t in tools.values()
+        ]
+        messages: list[dict[str, Any]] = [_user(prompt)]
+        calls: list[ToolCall] = []
+
+        for _ in range(self.settings.max_steps):
+            response = self._create(
+                system=system, messages=messages, **({"tools": tool_defs} if tool_defs else {})
+            )
+            if response.stop_reason == "refusal":
+                return ActResult(text="", tool_calls=calls, stop_reason="refusal")
+            if response.stop_reason not in ("tool_use", "pause_turn"):
+                stop = response.stop_reason or "end_turn"
+                return ActResult(text=_text(response), tool_calls=calls, stop_reason=stop)
+
+            # Keep the full content (tool_use and thinking blocks) in history.
+            messages.append({"role": "assistant", "content": response.content})
+            if response.stop_reason == "pause_turn":
+                continue
+
+            # Run every requested tool, then return all results in one user turn.
+            results = []
+            for block in response.content:
+                if block.type != "tool_use":
+                    continue
+                with mlflow.start_span(name=block.name, span_type="TOOL") as span:
+                    span.set_inputs(block.input)
+                    call = call_tool(tools, block.name, block.input)
+                    span.set_outputs(call.result.to_content())
+                calls.append(call)
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": call.result.to_content(),
+                        "is_error": not call.result.success,
+                    }
+                )
+            messages.append({"role": "user", "content": results})
+
+        return ActResult(text="", tool_calls=calls, stop_reason="max_steps")
+
+    def _create(self, **params: Any) -> Any:
+        s = self.settings
+        if s.effort:
+            params["output_config"] = {**params.get("output_config", {}), "effort": s.effort}
+        return self.client.messages.create(model=s.model, max_tokens=s.max_tokens, **params)
+
+
+def _user(text: str) -> dict[str, Any]:
+    return {"role": "user", "content": text}
+
+
+def _text(response: Any) -> str:
+    return "".join(block.text for block in response.content if block.type == "text")
+
+
+def _raise_on_refusal(response: Any) -> None:
+    if response.stop_reason == "refusal":
+        details = getattr(response, "stop_details", None)
+        category = getattr(details, "category", None)
+        raise ModelRefusal(f"model declined the request (category: {category})")

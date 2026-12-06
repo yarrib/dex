@@ -1,0 +1,295 @@
+"""Decision layer — typed decisions with confidence, answered by a decision model.
+
+A decision model such as TypeSafe's Jev doesn't write text. Given a *state*
+(text or JSON) and a set of questions, it picks from the options you supply and
+reports how sure it is, so code can act on the answer directly. Use it for any
+step that is a pick (route, classify), a yes/no (does this have side effects?),
+or a score against a rubric, and keep LLM generation for the steps that need
+prose.
+
+Questions live in `questions.toml` next to this file, grouped into sets such
+as `[triage]`. `decide("triage", state)` asks one set and returns an `Answer`
+per question:
+
+1. The primary backend (`settings.backend`) answers every question.
+2. Answers below `confidence_threshold` are asked again of the LLM and marked
+   `escalated`. If Jev itself fails and `escalate_on_error` is on, the LLM
+   answers everything.
+
+Backends: `jev.py` (TypeSafe Jev via `typesafe-sdk`) and `llm.py` (the
+project's LLM, asked for a probability per option — a Jev-like stand-in that
+needs no TypeSafe account, but whose confidences are self-reported rather
+than calibrated).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import tomllib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from functools import cache
+from pathlib import Path
+from typing import Any, Literal, Protocol
+
+logger = logging.getLogger(__name__)
+
+QUESTIONS_FILE = Path(__file__).parent / "questions.toml"
+
+Kind = Literal["choice", "noul", "score"]
+State = str | Mapping[str, Any] | Sequence[Any]
+
+# Jev's request limits, checked at load time so a bad questions.toml fails early.
+MAX_CHOICE_OPTIONS = 255
+MAX_SCORE_LEVELS = 10
+BACKENDS = ("jev", "llm")
+
+
+class DecisionError(Exception):
+    """A backend could not answer (network, auth, or an unusable response)."""
+
+
+@dataclass(frozen=True)
+class Question:
+    """One typed question. Mirrors Jev's primitives: choice, noul (yes/no), score."""
+
+    name: str
+    kind: Kind
+    instructions: str
+    criteria: dict[str, str] | list[str] | None = None
+    """choice: option label → description. score: one description per level, from 0.
+    noul: optional {"yes": ..., "no": ...} descriptions of the two outcomes."""
+
+    @property
+    def options(self) -> list[str]:
+        """Labels that answers report a probability for."""
+        if self.kind == "choice":
+            return list(self.criteria or {})
+        if self.kind == "score":
+            return [str(level) for level in range(len(self.criteria or []))]
+        return ["yes", "no"]
+
+
+@dataclass(frozen=True)
+class Answer:
+    """A decision model's answer to one question."""
+
+    question: str
+    kind: Kind
+    value: str | bool | float
+    """choice: the picked label. noul: True/False at `noul_threshold`.
+    score: the expected level (probability-weighted, so it may be fractional)."""
+    confidence: float
+    """0–1. Below `confidence_threshold`, Jev's answer is escalated to the LLM."""
+    probabilities: dict[str, float]
+    backend: str
+    escalated: bool = False
+
+
+@dataclass(frozen=True)
+class DecisionSettings:
+    backend: str = "jev"
+    model: str = "jev-latest"
+    confidence_threshold: float = 0.7
+    noul_threshold: float = 0.5
+    escalate_on_error: bool = True
+
+
+@dataclass(frozen=True)
+class DecisionConfig:
+    settings: DecisionSettings
+    sets: dict[str, list[Question]]
+
+
+class Backend(Protocol):
+    name: str
+
+    def answer(self, state: State, questions: Sequence[Question]) -> dict[str, Answer]: ...
+
+
+def noul_answer(question: Question, p_yes: float, threshold: float, backend: str) -> Answer:
+    """Turn P(yes) into an answer. Confidence is the margin past the threshold,
+    scaled to run from 0 at the threshold to 1 at certainty."""
+    p_yes = min(max(p_yes, 0.0), 1.0)
+    value = p_yes >= threshold
+    margin = (p_yes - threshold) / (1 - threshold) if value else (threshold - p_yes) / threshold
+    return Answer(
+        question=question.name,
+        kind="noul",
+        value=value,
+        confidence=margin,
+        probabilities={"yes": p_yes, "no": 1 - p_yes},
+        backend=backend,
+    )
+
+
+def distribution_answer(
+    question: Question, probabilities: Mapping[str, float], backend: str
+) -> Answer:
+    """Turn a probability per option into a choice (argmax) or score (expectation)."""
+    probs = dict(probabilities)
+    top = max(probs, key=probs.__getitem__)
+    if question.kind == "score":
+        value: str | float = sum(int(level) * p for level, p in probs.items())
+    else:
+        value = top
+    return Answer(
+        question=question.name,
+        kind=question.kind,
+        value=value,
+        confidence=probs[top],
+        probabilities=probs,
+        backend=backend,
+    )
+
+
+def load(path: Path = QUESTIONS_FILE) -> DecisionConfig:
+    """Parse and validate `questions.toml`, then apply environment overrides:
+    `DECISION_BACKEND`, `DECISION_MODEL`, and `DECISION_THRESHOLD`."""
+    raw = tomllib.loads(path.read_text())
+    settings_table = raw.pop("settings", {})
+    defaults = DecisionSettings()
+    settings = DecisionSettings(
+        backend=os.environ.get("DECISION_BACKEND")
+        or settings_table.get("backend", defaults.backend),
+        model=os.environ.get("DECISION_MODEL") or settings_table.get("model", defaults.model),
+        confidence_threshold=float(
+            os.environ.get("DECISION_THRESHOLD")
+            or settings_table.get("confidence_threshold", defaults.confidence_threshold)
+        ),
+        noul_threshold=float(settings_table.get("noul_threshold", defaults.noul_threshold)),
+        escalate_on_error=bool(
+            settings_table.get("escalate_on_error", defaults.escalate_on_error)
+        ),
+    )
+    if settings.backend not in BACKENDS:
+        raise ValueError(
+            f"{path.name}: backend must be one of {BACKENDS}, not {settings.backend!r}"
+        )
+    if not 0 <= settings.confidence_threshold <= 1:
+        raise ValueError(f"{path.name}: confidence_threshold must be between 0 and 1")
+    if not 0 < settings.noul_threshold < 1:
+        raise ValueError(f"{path.name}: noul_threshold must be strictly between 0 and 1")
+
+    sets = {
+        set_name: [
+            _parse_question(f"{set_name}.{name}", name, spec) for name, spec in table.items()
+        ]
+        for set_name, table in raw.items()
+    }
+    return DecisionConfig(settings=settings, sets=sets)
+
+
+def _parse_question(where: str, name: str, spec: Any) -> Question:
+    def fail(message: str) -> ValueError:
+        return ValueError(f"questions.toml: {where}: {message}")
+
+    if not isinstance(spec, dict):
+        raise fail("expected a table with `type` and `instructions`")
+    kind = spec.get("type")
+    instructions = spec.get("instructions")
+    criteria = spec.get("criteria")
+    if not isinstance(instructions, str) or not instructions.strip():
+        raise fail("`instructions` must be a non-empty string")
+
+    if kind == "choice":
+        if not isinstance(criteria, dict) or len(criteria) < 2:
+            raise fail("a choice needs a [criteria] table with at least two options")
+        if len(criteria) > MAX_CHOICE_OPTIONS:
+            raise fail(f"a choice can have at most {MAX_CHOICE_OPTIONS} options")
+        criteria = {str(label): str(text) for label, text in criteria.items()}
+    elif kind == "score":
+        if not isinstance(criteria, list) or len(criteria) < 2:
+            raise fail("a score needs `criteria`, a list of at least two level descriptions")
+        if len(criteria) > MAX_SCORE_LEVELS:
+            raise fail(f"a score can have at most {MAX_SCORE_LEVELS} levels")
+        criteria = [str(text) for text in criteria]
+    elif kind == "noul":
+        if criteria is not None and (
+            not isinstance(criteria, dict) or not set(criteria) <= {"yes", "no"}
+        ):
+            raise fail("a noul's optional [criteria] may only have `yes` and `no` keys")
+    else:
+        raise fail("`type` must be one of choice, noul, score")
+    return Question(name=name, kind=kind, instructions=instructions.strip(), criteria=criteria)
+
+
+def decide(
+    question_set: str,
+    state: State,
+    *,
+    llm: Any = None,
+    config: DecisionConfig | None = None,
+    backends: Mapping[str, Backend] | None = None,
+) -> dict[str, Answer]:
+    """Ask every question in `question_set` about `state`.
+
+    Args:
+        question_set: A top-level table in `questions.toml`, e.g. "triage".
+        state: What to judge — text, or JSON-like data.
+        llm: The agent's model adapter, if it has one, for the `llm` backend and
+            escalation (see `decisions/llm.py`).
+        config: Parsed questions (defaults to `load()`).
+        backends: Override backends by name ("jev", "llm") — tests use this.
+    """
+    config = config or load()
+    questions = config.sets.get(question_set)
+    if not questions:
+        raise KeyError(f"no question set {question_set!r} in questions.toml")
+    settings = config.settings
+
+    def backend(name: str) -> Backend:
+        if backends and name in backends:
+            return backends[name]
+        return _default_backend(name, settings, llm)
+
+    try:
+        answers = _ask(backend(settings.backend), state, questions)
+    except DecisionError as e:
+        if settings.backend == "llm" or not settings.escalate_on_error:
+            raise
+        logger.warning("decision_backend_failed backend=%s error=%s", settings.backend, e)
+        return _escalate(backend("llm"), state, questions)
+
+    if settings.backend != "llm":
+        threshold = settings.confidence_threshold
+        unsure = [q for q in questions if answers[q.name].confidence < threshold]
+        if unsure:
+            try:
+                answers |= _escalate(backend("llm"), state, unsure)
+            except DecisionError as e:
+                # Jev's low-confidence answers beat no answers; callers see `confidence`.
+                logger.warning("decision_escalation_failed error=%s", e)
+    return answers
+
+
+def _ask(backend: Backend, state: State, questions: Sequence[Question]) -> dict[str, Answer]:
+    answers = backend.answer(state, questions)
+    missing = [q.name for q in questions if q.name not in answers]
+    if missing:
+        raise DecisionError(f"{backend.name} returned no answer for: {', '.join(missing)}")
+    return answers
+
+
+def _escalate(backend: Backend, state: State, questions: Sequence[Question]) -> dict[str, Answer]:
+    logger.info("decision_escalated questions=%s", [q.name for q in questions])
+    answers = _ask(backend, state, questions)
+    return {name: replace(answer, escalated=True) for name, answer in answers.items()}
+
+
+def _default_backend(name: str, settings: DecisionSettings, llm: Any) -> Backend:
+    if name == "jev":
+        return _jev_backend(settings.model, settings.noul_threshold)
+
+    from {{ project_name }}.decisions.llm import LLMBackend
+
+    return LLMBackend.create(llm, noul_threshold=settings.noul_threshold)
+
+
+@cache
+def _jev_backend(model: str, noul_threshold: float) -> Backend:
+    # One client per process: Jev's speed is the point, so reuse the connection.
+    from {{ project_name }}.decisions.jev import JevBackend
+
+    return JevBackend(model=model, noul_threshold=noul_threshold)

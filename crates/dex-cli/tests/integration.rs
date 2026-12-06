@@ -394,6 +394,32 @@ fn mcp_list_templates_returns_known_templates() {
         text.contains("python-package"),
         "missing 'python-package' template in list"
     );
+    assert!(
+        text.contains("agent-dbos"),
+        "missing 'agent-dbos' template in list"
+    );
+}
+
+#[test]
+fn mcp_get_template_variables_returns_agent_dbos_specs() {
+    let req = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_template_variables","arguments":{"template":"agent-dbos"}}}"#;
+    let responses = mcp_call(&format!("{req}\n"));
+
+    assert_eq!(responses.len(), 1);
+    let text = responses[0]["result"]["content"][0]["text"]
+        .as_str()
+        .expect("expected text content");
+    for var in [
+        "project_name",
+        "llm_sdk",
+        "database",
+        "include_hitl",
+        "include_api",
+        "deploy_target",
+        "max_concurrent_runs",
+    ] {
+        assert!(text.contains(var), "missing variable {var} in:\n{text}");
+    }
 }
 
 #[test]
@@ -879,6 +905,726 @@ fn context_sync_outside_git_repo_fails() {
         .arg(dir.path())
         .assert()
         .failure();
+}
+
+// --- dex agent-env init ------------------------------------------------------
+
+fn write_agent_env_manifest(dir: &std::path::Path, image: &str) {
+    std::fs::write(
+        dir.join("dex.agent-env.toml"),
+        format!(
+            r#"
+version = 1
+
+[base]
+image = "{image}"
+extra_packages = ["ripgrep", "jq"]
+repos = ["self", "my-org/shared-libs"]
+
+[auth]
+provider = "databricks-oauth-m2m"
+workspace = "dev"
+workspace_host = "https://adb-123.4.azuredatabricks.net"
+
+[auth.service_principal_env]
+client_id = "DATABRICKS_CLIENT_ID"
+client_secret = "DATABRICKS_CLIENT_SECRET"
+
+[auth.scope]
+catalog = "main"
+schema = "agent_dev"
+
+[[verify.steps]]
+name = "test"
+run = "pytest -q"
+
+[[verify.steps]]
+name = "cleanup"
+run = "rm -rf /tmp/agent-scratch"
+always = true
+
+[refresh]
+schedule = "nightly"
+"#
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn agent_env_init_missing_manifest_exits_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("dex.agent-env.toml"));
+}
+
+#[test]
+fn agent_env_init_creates_devcontainer_files() {
+    let dir = tempfile::tempdir().unwrap();
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.12");
+
+    dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    let devcontainer_json = dir.path().join(".devcontainer").join("devcontainer.json");
+    let dockerfile = dir.path().join(".devcontainer").join("Dockerfile");
+    assert!(devcontainer_json.exists());
+    assert!(dockerfile.exists());
+
+    let devcontainer_content = std::fs::read_to_string(&devcontainer_json).unwrap();
+    assert!(devcontainer_content.contains("DATABRICKS_CLIENT_ID"));
+    assert!(devcontainer_content.contains("my-org/shared-libs"));
+
+    let dockerfile_content = std::fs::read_to_string(&dockerfile).unwrap();
+    assert!(dockerfile_content.contains("FROM mcr.microsoft.com/devcontainers/python:3.12"));
+    assert!(dockerfile_content.contains("ripgrep"));
+}
+
+#[test]
+fn agent_env_init_creates_all_five_files() {
+    let dir = tempfile::tempdir().unwrap();
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.12");
+
+    dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    let auth_bootstrap = dir.path().join(".devcontainer").join("auth-bootstrap.sh");
+    let verify = dir.path().join(".devcontainer").join("verify.sh");
+    let ci_workflow = dir
+        .path()
+        .join(".github")
+        .join("workflows")
+        .join("agent-env.yml");
+    assert!(auth_bootstrap.exists());
+    assert!(verify.exists());
+    assert!(ci_workflow.exists());
+
+    let auth_content = std::fs::read_to_string(&auth_bootstrap).unwrap();
+    assert!(auth_content.contains("DATABRICKS_CLIENT_ID"));
+    assert!(auth_content.contains("adb-123.4.azuredatabricks.net"));
+
+    let verify_content = std::fs::read_to_string(&verify).unwrap();
+    assert!(verify_content.contains("trap run_always_steps EXIT"));
+    assert!(verify_content.contains("pytest -q"));
+
+    let ci_content = std::fs::read_to_string(&ci_workflow).unwrap();
+    assert!(ci_content.contains("cron: \"0 7 * * *\""));
+    assert!(ci_content.contains("DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}"));
+}
+
+#[test]
+fn agent_env_init_verify_sh_runs_always_step_and_reports_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("dex.agent-env.toml"),
+        r#"
+version = 1
+
+[base]
+image = "mcr.microsoft.com/devcontainers/base:ubuntu"
+
+[auth]
+provider = "databricks-oauth-m2m"
+workspace = "dev"
+workspace_host = "https://adb-123.4.azuredatabricks.net"
+
+[auth.service_principal_env]
+client_id = "DATABRICKS_CLIENT_ID"
+client_secret = "DATABRICKS_CLIENT_SECRET"
+
+[auth.scope]
+catalog = "main"
+schema = "agent_dev"
+
+[[verify.steps]]
+name = "ok-step"
+run = "echo ok-step ran"
+
+[[verify.steps]]
+name = "failing-step"
+run = "exit 7"
+
+[[verify.steps]]
+name = "should-not-run"
+run = "touch should-not-run-marker"
+
+[[verify.steps]]
+name = "teardown"
+run = "touch teardown-marker"
+always = true
+"#,
+    )
+    .unwrap();
+
+    dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    let output = std::process::Command::new("bash")
+        .arg(".devcontainer/verify.sh")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(7));
+    assert!(
+        dir.path().join("teardown-marker").exists(),
+        "the always step must still run after an earlier step failed"
+    );
+    assert!(
+        !dir.path().join("should-not-run-marker").exists(),
+        "a non-always step after a failure must not run"
+    );
+}
+
+#[test]
+fn agent_env_init_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.12");
+
+    dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    let output = dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("0 created, 0 updated, 5 unchanged"));
+}
+
+#[test]
+fn agent_env_init_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.12");
+
+    dex()
+        .args(["agent-env", "init", "--dry-run", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    assert!(
+        !dir.path()
+            .join(".devcontainer")
+            .join("devcontainer.json")
+            .exists(),
+        "dry-run must not write any files"
+    );
+}
+
+#[test]
+fn agent_env_init_reports_updated_after_manifest_change() {
+    let dir = tempfile::tempdir().unwrap();
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.12");
+
+    dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
+    write_agent_env_manifest(dir.path(), "mcr.microsoft.com/devcontainers/python:3.13");
+
+    let output = dex()
+        .args(["agent-env", "init", "--dir"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("0 created, 1 updated, 4 unchanged"));
+}
+
+// --- agent-dbos (durable agent template) ---
+
+/// Scaffold `agent-dbos` into `<tmp>/demo_agent` using an answers file; returns the project dir.
+fn scaffold_agent_dbos(answers: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("demo_agent");
+    std::fs::create_dir(&project_dir).unwrap();
+    let answers_file = base.path().join("answers.toml");
+    std::fs::write(&answers_file, format!("[values]\n{answers}\n")).unwrap();
+
+    dex()
+        .args([
+            "init",
+            "--template",
+            "agent-dbos",
+            "--no-prompt",
+            "--answers",
+        ])
+        .arg(&answers_file)
+        .arg("--dir")
+        .arg(&project_dir)
+        .assert()
+        .success();
+    (base, project_dir)
+}
+
+/// Every rendered text file under `dir` (skipping installed skill/tool dirs) must be free of
+/// unrendered Jinja markers.
+fn assert_no_jinja_leftovers(dir: &std::path::Path) {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if ![".claude", ".cursor", ".github", ".ai-skills"].contains(&name.as_str()) {
+                    walk(&path, out);
+                }
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(dir, &mut files);
+    for f in files {
+        if f.extension().is_some_and(|e| e == "json")
+            && f.file_name().unwrap() == ".context-map.json"
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&f).unwrap_or_default();
+        assert!(
+            !text.contains("{{") && !text.contains("{%"),
+            "unrendered Jinja in {}",
+            f.display()
+        );
+    }
+}
+
+#[test]
+fn init_agent_dbos_renders_every_database_and_sdk_combination() {
+    for database in ["postgres", "lakebase"] {
+        for llm_sdk in ["openai", "anthropic"] {
+            let (_base, p) = scaffold_agent_dbos(&format!(
+                "database = \"{database}\"\nllm_sdk = \"{llm_sdk}\""
+            ));
+            let ctx = format!("{database}/{llm_sdk}");
+
+            for f in [
+                "pyproject.toml",
+                "dex.toml",
+                "dbos-config.yaml",
+                ".env.example",
+                "AGENTS.md",
+                "README.md",
+                "databricks.yml",
+                "app.yaml",
+                "resources/app.yml",
+                "src/demo_agent/cli.py",
+                "src/demo_agent/config.py",
+                "src/demo_agent/api.py",
+                "src/demo_agent/streaming.py",
+                "src/demo_agent/tracing.py",
+                "src/demo_agent/workflows/agent_run.py",
+                "src/demo_agent/workflows/queue.py",
+                "src/demo_agent/steps/llm.py",
+                "src/demo_agent/steps/tools.py",
+                "src/demo_agent/steps/approval.py",
+                "src/demo_agent/agent/schemas.py",
+                "src/demo_agent/agent/prompts/system.md",
+                "src/demo_agent/agent/tools/example_tool.py",
+                "tests/test_workflow.py",
+                "tests/test_resume.py",
+                "tests/test_idempotency.py",
+                "tests/test_hitl.py",
+                "tests/test_api.py",
+                "evals/runner.py",
+                "evals/cases/example.json",
+                ".claude/skills/durable-workflows/SKILL.md",
+            ] {
+                assert!(p.join(f).is_file(), "[{ctx}] missing {f}");
+            }
+
+            // `database` toggles the compose file and the config code.
+            assert_eq!(
+                p.join("docker-compose.yml").exists(),
+                database == "postgres",
+                "[{ctx}] docker-compose.yml presence"
+            );
+            let config = std::fs::read_to_string(p.join("src/demo_agent/config.py")).unwrap();
+            assert_eq!(
+                config.contains("_lakebase_engine"),
+                database == "lakebase",
+                "[{ctx}]"
+            );
+
+            // `llm_sdk` toggles the client used inside the model step, and the dependency.
+            let llm = std::fs::read_to_string(p.join("src/demo_agent/steps/llm.py")).unwrap();
+            let pyproject = std::fs::read_to_string(p.join("pyproject.toml")).unwrap();
+            assert!(llm.contains(&format!("_{llm_sdk}_backend")), "[{ctx}]");
+            assert!(pyproject.contains(&format!("\"{llm_sdk}>=")), "[{ctx}]");
+            let other = if llm_sdk == "openai" {
+                "anthropic"
+            } else {
+                "openai"
+            };
+            assert!(!pyproject.contains(&format!("\"{other}>=")), "[{ctx}]");
+
+            let app = std::fs::read_to_string(p.join("resources/app.yml")).unwrap();
+            assert_eq!(
+                app.contains("instance_name"),
+                database == "lakebase",
+                "[{ctx}]"
+            );
+
+            assert_no_jinja_leftovers(&p);
+        }
+    }
+}
+
+#[test]
+fn init_agent_dbos_optional_files_follow_their_flags() {
+    let (_b, p) = scaffold_agent_dbos("include_hitl = false");
+    assert!(!p.join("src/demo_agent/steps/approval.py").exists());
+    assert!(!p.join("tests/test_hitl.py").exists());
+    assert!(p.join("src/demo_agent/api.py").exists());
+    let api = std::fs::read_to_string(p.join("src/demo_agent/api.py")).unwrap();
+    assert!(!api.contains("/approve"), "HITL endpoints must be dropped");
+    let cli = std::fs::read_to_string(p.join("src/demo_agent/cli.py")).unwrap();
+    assert!(
+        !cli.contains("\"approve\""),
+        "approve command must be dropped"
+    );
+    assert_no_jinja_leftovers(&p);
+
+    let (_b, p) = scaffold_agent_dbos("include_api = false");
+    assert!(!p.join("src/demo_agent/api.py").exists());
+    assert!(!p.join("src/demo_agent/static").exists());
+    assert!(!p.join("tests/test_api.py").exists());
+    assert!(p.join("src/demo_agent/steps/approval.py").exists());
+    let pyproject = std::fs::read_to_string(p.join("pyproject.toml")).unwrap();
+    assert!(!pyproject.contains("fastapi"));
+    assert_no_jinja_leftovers(&p);
+
+    let (_b, p) = scaffold_agent_dbos("deploy_target = \"none\"\ninclude_mcp = false");
+    for f in [
+        "databricks.yml",
+        "app.yaml",
+        "resources/app.yml",
+        ".mcp.json",
+    ] {
+        assert!(!p.join(f).exists(), "{f} should be absent");
+    }
+    assert!(p.join("docker-compose.yml").exists());
+    assert_no_jinja_leftovers(&p);
+}
+
+#[test]
+fn agent_new_runtime_durable_resolves_to_agent_dbos_with_llm_sdk() {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("durable_agent");
+    std::fs::create_dir(&project_dir).unwrap();
+
+    dex()
+        .args([
+            "agent",
+            "new",
+            "--runtime",
+            "durable",
+            "--sdk",
+            "anthropic",
+            "--no-prompt",
+            "--dir",
+        ])
+        .arg(&project_dir)
+        .assert()
+        .success();
+
+    let pyproject = std::fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
+    assert!(
+        pyproject.contains("dbos"),
+        "expected the agent-dbos template"
+    );
+    assert!(pyproject.contains("\"anthropic>="));
+    assert!(!pyproject.contains("\"openai>="));
+    assert!(
+        project_dir
+            .join("src/durable_agent/workflows/agent_run.py")
+            .is_file()
+    );
+}
+
+#[test]
+fn agent_new_runtime_durable_rejects_baml() {
+    let base = tempfile::tempdir().unwrap();
+    dex()
+        .args([
+            "agent",
+            "new",
+            "--runtime",
+            "durable",
+            "--sdk",
+            "baml",
+            "--no-prompt",
+            "--dir",
+        ])
+        .arg(base.path())
+        .assert()
+        .failure();
+}
+
+#[test]
+fn mcp_scaffold_agent_runtime_durable_uses_agent_dbos() {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("mcp_durable");
+    let req = format!(
+        r#"{{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"openai","runtime":"durable","dir":"{}","variables":{{"project_name":"mcp_durable"}}}}}}}}"#,
+        project_dir.display()
+    );
+    let responses = mcp_call(&format!("{req}\n"));
+
+    assert_eq!(responses.len(), 1);
+    let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
+    assert!(!is_error, "scaffold_agent returned error: {responses:?}");
+    assert!(
+        project_dir
+            .join("src/mcp_durable/workflows/agent_run.py")
+            .is_file()
+    );
+    let pyproject = std::fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
+    assert!(pyproject.contains("\"openai>="));
+}
+
+#[test]
+fn mcp_scaffold_agent_durable_baml_returns_error() {
+    let base = tempfile::tempdir().unwrap();
+    let req = format!(
+        r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"baml","runtime":"durable","dir":"{}"}}}}}}"#,
+        base.path().display()
+    );
+    let responses = mcp_call(&format!("{req}\n"));
+
+    assert_eq!(responses.len(), 1);
+    assert!(responses[0]["result"]["isError"].as_bool().unwrap_or(false));
+}
+
+// --- standard agent templates ---
+
+const STANDARD_AGENT_SDKS: [(&str, &str); 4] = [
+    ("anthropic", "agent-anthropic"),
+    ("openai", "agent-openai"),
+    ("baml", "agent-baml"),
+    ("pydantic-ai", "agent-pydantic-ai"),
+];
+
+/// Run `dex agent new --no-prompt` into a fresh `<base>/<name>` and return its path.
+fn agent_new(base: &std::path::Path, name: &str, extra: &[&str]) -> std::path::PathBuf {
+    let dir = base.join(name);
+    dex()
+        .args(["agent", "new", "--no-prompt", "--dir"])
+        .arg(&dir)
+        .args(extra)
+        .assert()
+        .success();
+    dir
+}
+
+#[test]
+fn agent_new_standard_sdks_scaffold_runnable_projects() {
+    let base = tempfile::tempdir().unwrap();
+    for (sdk, _) in STANDARD_AGENT_SDKS {
+        let name = format!("agent_{}", sdk.replace('-', "_"));
+        let dir = agent_new(base.path(), &name, &["--sdk", sdk]);
+        let pkg = dir.join("src").join(&name);
+        for file in ["agent.py", "llm.py", "config.py", "tools/__init__.py"] {
+            assert!(pkg.join(file).is_file(), "{sdk}: missing {file}");
+        }
+        // deploy_target defaults to job: no serving endpoint without a model to serve.
+        assert!(
+            dir.join(format!("resources/{name}_job.yml")).is_file(),
+            "{sdk}"
+        );
+        assert!(
+            !dir.join(format!("resources/{name}_serving.yml")).exists(),
+            "{sdk}"
+        );
+        let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+        assert!(
+            pyproject.contains("[project.scripts]"),
+            "{sdk}: job entry point"
+        );
+        assert!(
+            pyproject.ends_with('\n'),
+            "{sdk}: rendered files keep their final newline"
+        );
+    }
+}
+
+/// The standard agent templates are copies by design (no template inheritance), so
+/// their SDK-neutral files must not drift apart. Only llm.py, config.py, the SDK's
+/// tests, and docs/manifests may differ.
+#[test]
+fn standard_agent_templates_share_identical_sdk_neutral_files() {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    let shared = [
+        "src/{{ project_name }}/agent.py.j2",
+        "src/{{ project_name }}/tools/__init__.py.j2",
+        "src/{{ project_name }}/tools/planner.py.j2",
+        "src/{{ project_name }}/tools/example_tool.py.j2",
+        "src/{{ project_name }}/prompts/system.md.j2",
+        "src/{{ project_name }}/prompts/planning.md.j2",
+        "src/{{ project_name }}/prompts/review.md.j2",
+        "evals/runner.py.j2",
+        "evals/cases/example.json.j2",
+        "evals/cases/guardrail.json.j2",
+        "resources/{{ project_name }}_job.yml.j2",
+        "resources/{{ project_name }}_serving.yml.j2",
+    ];
+    let reference = templates.join("agent-anthropic/files");
+    for (_, template) in STANDARD_AGENT_SDKS.iter().skip(1) {
+        let files = templates.join(template).join("files");
+        for rel in shared {
+            let expected = std::fs::read_to_string(reference.join(rel)).unwrap();
+            let actual = std::fs::read_to_string(files.join(rel))
+                .unwrap_or_else(|e| panic!("{template}/{rel}: {e}"));
+            assert!(
+                expected == actual,
+                "{template}/{rel} has drifted from agent-anthropic"
+            );
+        }
+    }
+}
+
+// --- decision layer ---
+
+#[test]
+fn agent_new_decisions_flag_adds_the_decision_layer_to_every_agent_template() {
+    let base = tempfile::tempdir().unwrap();
+    let runs: [(&str, &[&str]); 4] = [
+        ("anthropic", &["--sdk", "anthropic"]),
+        ("openai", &["--sdk", "openai"]),
+        ("baml", &["--sdk", "baml"]),
+        ("dbos", &["--sdk", "openai", "--runtime", "durable"]),
+    ];
+    for (label, flags) in runs {
+        for (backend, needs_typesafe) in [("jev", true), ("llm", false)] {
+            let name = format!("{label}_{backend}");
+            let mut args = flags.to_vec();
+            args.extend(["--decisions", backend]);
+            let dir = agent_new(base.path(), &name, &args);
+            let decisions = dir.join("src").join(&name).join("decisions");
+            for file in ["__init__.py", "jev.py", "llm.py", "questions.toml"] {
+                assert!(decisions.join(file).is_file(), "{name}: missing {file}");
+            }
+            let questions = std::fs::read_to_string(decisions.join("questions.toml")).unwrap();
+            assert!(
+                questions.contains(&format!("backend = \"{backend}\"")),
+                "{name}"
+            );
+            let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+            assert_eq!(pyproject.contains("typesafe-sdk"), needs_typesafe, "{name}");
+            assert!(dir.join("tests/test_decisions.py").is_file(), "{name}");
+        }
+        // Off by default.
+        let name = format!("{label}_default");
+        let dir = agent_new(base.path(), &name, flags);
+        assert!(
+            !dir.join("src").join(&name).join("decisions").exists(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn mcp_scaffold_agent_passes_decision_backend_through() {
+    let base = tempfile::tempdir().unwrap();
+    let project_dir = base.path().join("dbosdecide");
+    let req = format!(
+        r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","runtime":"durable","dir":"{}","variables":{{"project_name":"dbosdecide","decision_backend":"jev","ai_tools":"generic"}}}}}}}}"#,
+        project_dir.display()
+    );
+    let responses = mcp_call(&format!("{req}\n"));
+    let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
+    assert!(!is_error, "scaffold_agent returned error: {responses:?}");
+    assert!(project_dir.join("src/dbosdecide/steps/triage.py").is_file());
+}
+
+/// The decision layer is shared verbatim across every agent template; only the
+/// LLM backend's wiring differs (and BAML answers through its own `Decide`).
+#[test]
+fn agent_templates_share_identical_decision_layer_files() {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    let read = |template: &str, rel: &str| {
+        std::fs::read_to_string(templates.join(template).join("files").join(rel))
+            .unwrap_or_else(|e| panic!("{template}/{rel}: {e}"))
+    };
+    let all = [
+        "agent-openai",
+        "agent-baml",
+        "agent-pydantic-ai",
+        "agent-dbos",
+    ];
+    for rel in [
+        "src/{{ project_name }}/decisions/__init__.py.j2",
+        "src/{{ project_name }}/decisions/jev.py.j2",
+        "src/{{ project_name }}/decisions/questions.toml.j2",
+    ] {
+        let expected = read("agent-anthropic", rel);
+        for template in all {
+            assert!(
+                read(template, rel) == expected,
+                "{template}/{rel} has drifted"
+            );
+        }
+    }
+    let rel = "src/{{ project_name }}/decisions/llm.py.j2";
+    assert!(read("agent-openai", rel) == read("agent-anthropic", rel));
+    assert!(read("agent-pydantic-ai", rel) == read("agent-anthropic", rel));
+    assert!(read("agent-openai", "src/{{ project_name }}/agent.py.j2").contains("_triage_gate"));
+}
+
+#[test]
+fn agent_new_pydantic_ai_scaffolds_standard_and_durable_projects() {
+    let base = tempfile::tempdir().unwrap();
+    let dir = agent_new(base.path(), "pyd", &["--sdk", "pydantic-ai"]);
+    let pyproject = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+    assert!(pyproject.contains("pydantic-ai-slim"));
+
+    let dir = agent_new(
+        base.path(),
+        "pyd_durable",
+        &["--sdk", "pydantic-ai", "--runtime", "durable"],
+    );
+    let llm = std::fs::read_to_string(dir.join("src/pyd_durable/steps/llm.py")).unwrap();
+    assert!(llm.contains("def _pydantic_ai_backend("));
+    assert!(llm.contains("return _pydantic_ai_backend"));
+}
+
+#[test]
+fn mcp_scaffold_agent_supports_pydantic_ai() {
+    let base = tempfile::tempdir().unwrap();
+    for (runtime, name) in [("standard", "pydstd"), ("durable", "pyddur")] {
+        let project_dir = base.path().join(name);
+        let req = format!(
+            r#"{{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"pydantic-ai","runtime":"{runtime}","dir":"{}","variables":{{"project_name":"{name}","ai_tools":"generic"}}}}}}}}"#,
+            project_dir.display()
+        );
+        let responses = mcp_call(&format!("{req}\n"));
+        let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
+        assert!(!is_error, "{runtime}: {responses:?}");
+        let pyproject = std::fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
+        assert!(pyproject.contains("pydantic-ai-slim"), "{runtime}");
+    }
 }
 
 // --- dex update -------------------------------------------------------------

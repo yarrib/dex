@@ -18,18 +18,17 @@ Your job is to answer three questions:
 
 3. **Complete?** — Does it actually answer the request, or does it punt?
 
-Output format (strict):
+Answer with these fields:
 
-```
-VERDICT: accept | revise | reject
-ISSUES:
-  - <file or section>: <specific issue>
-  - ...
-REWRITE: <only if VERDICT is "revise" — the minimal corrected draft>
-```
+- `verdict`: `accept`, `revise`, or `reject`.
+- `issues`: one entry per specific problem (`<section>: <issue>`); an empty
+  list when there are none — not a compliment.
+- `rewrite`: when the verdict is `revise`, the minimal corrected draft that
+  fixes every issue; otherwise an empty string.
 
 Rules:
-- If there are no issues, `ISSUES:` is an empty list, not a compliment.
-- Never accept a draft whose plan was never executed (STEPS → no tool calls).
+- Never accept a draft that claims results from tools that were never called.
+- Prefer `revise` when the problems are fixable from what's already in the
+  request and tool trace; `reject` when they aren't, or the draft is unsafe.
 - Never reject purely on style. Reject only for grounding, guardrails, or
   completeness failures.

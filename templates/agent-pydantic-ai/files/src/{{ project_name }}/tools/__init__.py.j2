@@ -1,0 +1,137 @@
+"""Tool discovery, argument validation, and the standard tool result type.
+
+Any public function with a docstring, defined in a module under `tools/`, is a
+tool the model can call. Its signature becomes the tool's JSON schema (via
+pydantic), so type hints matter:
+
+    def lookup_order(order_id: str, include_items: bool = False) -> ToolResult:
+        \"\"\"Fetch one order by ID.\"\"\"
+
+`planner` and `reviewer` are orchestration steps called directly by `agent.py`,
+not model-callable tools, so they're excluded from discovery.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import json
+import pkgutil
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, get_type_hints
+
+from pydantic import BaseModel, ConfigDict, ValidationError, create_model
+
+# Modules that are part of the agent control loop, not tools exposed to the model.
+_CONTROL_MODULES = {"planner", "reviewer"}
+
+
+@dataclass
+class ToolResult:
+    """Standard return type for all tools."""
+
+    success: bool
+    data: Any
+    error: str | None = None
+
+    def to_content(self) -> str:
+        """Render the result as the text the model sees."""
+        if not self.success:
+            return f"Error: {self.error}"
+        if isinstance(self.data, str):
+            return self.data
+        return json.dumps(self.data, default=str)
+
+
+@dataclass(frozen=True)
+class Tool:
+    """A model-callable tool: a function plus a pydantic model of its arguments."""
+
+    name: str
+    description: str
+    fn: Callable[..., Any]
+    args_model: type[BaseModel]
+
+    @classmethod
+    def from_function(cls, fn: Callable[..., Any]) -> Tool:
+        """Build a tool from a function's signature, type hints, and docstring."""
+        hints = get_type_hints(fn, include_extras=True)
+        fields: dict[str, Any] = {}
+        for param in inspect.signature(fn).parameters.values():
+            if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+                raise TypeError(f"tool {fn.__name__!r}: *args and **kwargs are not supported")
+            default = ... if param.default is param.empty else param.default
+            fields[param.name] = (hints.get(param.name, Any), default)
+        args_model = create_model(
+            f"{fn.__name__}_args", __config__=ConfigDict(extra="forbid"), **fields
+        )
+        return cls(fn.__name__, inspect.getdoc(fn) or "", fn, args_model)
+
+    @property
+    def parameters(self) -> dict[str, Any]:
+        """JSON schema of the tool's arguments."""
+        return self.args_model.model_json_schema()
+
+    def __call__(self, arguments: Mapping[str, Any]) -> ToolResult:
+        """Validate the model's arguments and run the tool. Never raises."""
+        try:
+            args = self.args_model.model_validate(dict(arguments))
+        except ValidationError as e:
+            return ToolResult(success=False, data=None, error=f"invalid arguments: {e}")
+        try:
+            result = self.fn(**{name: getattr(args, name) for name in type(args).model_fields})
+        except Exception as e:  # a failing tool must not crash the agent loop
+            return ToolResult(success=False, data=None, error=f"{type(e).__name__}: {e}")
+        return result if isinstance(result, ToolResult) else ToolResult(success=True, data=result)
+
+
+@dataclass
+class ToolCall:
+    """One executed tool call, recorded for the reviewer."""
+
+    name: str
+    arguments: dict[str, Any]
+    result: ToolResult
+
+
+def call_tool(tools: Mapping[str, Tool], name: str, arguments: Mapping[str, Any]) -> ToolCall:
+    """Run a tool the model asked for, turning an unknown name into an error result."""
+    tool = tools.get(name)
+    if tool is None:
+        result = ToolResult(success=False, data=None, error=f"unknown tool {name!r}")
+    else:
+        result = tool(arguments)
+    return ToolCall(name=name, arguments=dict(arguments), result=result)
+
+
+def format_trace(calls: list[ToolCall]) -> str:
+    """Render executed tool calls as text for the reviewer."""
+    if not calls:
+        return "(no tool calls)"
+    lines = []
+    for i, call in enumerate(calls, 1):
+        status = "ok" if call.result.success else "error"
+        args = json.dumps(call.arguments, default=str)
+        lines.append(f"{i}. {call.name}({args}) -> [{status}] {call.result.to_content()}")
+    return "\n".join(lines)
+
+
+def discover_tools() -> dict[str, Tool]:
+    """Auto-discover tools from the tools/ directory."""
+    tools: dict[str, Tool] = {}
+    package = importlib.import_module(__package__)
+
+    for _, module_name, _ in pkgutil.iter_modules(package.__path__):
+        if module_name.startswith("_") or module_name in _CONTROL_MODULES:
+            continue
+        module = importlib.import_module(f"{__package__}.{module_name}")
+        for name, fn in inspect.getmembers(module, inspect.isfunction):
+            # Only functions defined in this module — not helpers it imports.
+            if name.startswith("_") or fn.__module__ != module.__name__ or not fn.__doc__:
+                continue
+            if name in tools:
+                raise ValueError(f"duplicate tool name {name!r} in {module.__name__}")
+            tools[name] = Tool.from_function(fn)
+
+    return tools

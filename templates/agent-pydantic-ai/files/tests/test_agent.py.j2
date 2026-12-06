@@ -1,0 +1,166 @@
+"""Agent tests — offline, with Pydantic AI's FunctionModel."""
+
+import pytest
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from {{ project_name }}.agent import (
+    INCOMPLETE,
+    REFUSAL,
+    UNVERIFIED,
+    run_detailed,
+)
+from {{ project_name }}.config import Settings
+from {{ project_name }}.llm import LLM
+from {{ project_name }}.tools import Tool, ToolResult, discover_tools
+
+
+def scripted(*replies):
+    """A FunctionModel that answers each request with the next reply, recording requests.
+
+    A reply is a ModelResponse, an exception to raise, or a callable taking the
+    request's AgentInfo (for output-tool calls, whose name Pydantic AI chooses).
+    """
+    queue, seen = list(replies), []
+
+    def respond(messages, info: AgentInfo) -> ModelResponse:
+        seen.append((messages, info))
+        reply = queue.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply(info) if callable(reply) else reply
+
+    return FunctionModel(respond), seen
+
+
+def text(value):
+    return ModelResponse(parts=[TextPart(value)])
+
+
+def tool_call(name, arguments, call_id="call_1"):
+    return ModelResponse(parts=[ToolCallPart(name, arguments, tool_call_id=call_id)])
+
+
+def output(payload):
+    return lambda info: ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, payload)])
+
+
+def verdict(verdict, rewrite="", issues=()):
+    return output({"verdict": verdict, "issues": list(issues), "rewrite": rewrite})
+
+
+def make_llm(*replies, **settings):
+    model, seen = scripted(*replies)
+    return LLM(Settings(**settings), model=model), seen
+
+
+@pytest.fixture(autouse=True)
+def _no_triage(monkeypatch):
+    """Skip the decision layer (if present); tests/test_decisions.py covers it."""
+    import {{ project_name }}.agent as agent
+
+    if hasattr(agent, "decide"):
+        monkeypatch.setattr(agent, "decide", lambda *args, **kwargs: {})
+
+
+def test_tools_discovered():
+    tools = discover_tools()
+    assert "example_tool" in tools
+    # Imported names (ToolResult) and control modules are not tools.
+    assert not {"ToolResult", "plan", "review"} & tools.keys()
+
+
+def test_tool_validates_arguments_and_never_raises():
+    def explode(n: int) -> ToolResult:
+        """Always fails."""
+        raise RuntimeError("boom")
+
+    tool = Tool.from_function(explode)
+    assert tool.parameters["required"] == ["n"]
+    assert "invalid arguments" in tool({}).error
+    assert tool({"n": 1}).error == "RuntimeError: boom"
+
+
+def test_runs_tools_then_returns_accepted_draft():
+    llm, seen = make_llm(
+        text("GOAL: ..."),  # plan
+        tool_call("example_tool", {"param": "x"}),  # act
+        text("final answer"),  # act, after the tool result
+        verdict("accept"),  # review
+    )
+
+    result = run_detailed("do the thing", llm=llm)
+
+    assert (result.output, result.verdict) == ("final answer", "accept")
+    assert [c.name for c in result.tool_calls] == ["example_tool"]
+    assert [t.name for t in seen[1][1].function_tools] == ["example_tool"]
+    returned = [
+        part
+        for message in seen[2][0]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    ]
+    assert returned[0].content == "processed: x"
+
+
+def test_invalid_tool_arguments_are_reported_to_the_model():
+    llm, _ = make_llm(
+        text("plan"), tool_call("example_tool", {"wrong": 1}), text("answer"), verdict("accept")
+    )
+    result = run_detailed("x", llm=llm)
+    assert "invalid arguments" in result.tool_calls[0].result.error
+
+
+def test_revise_returns_the_rewrite():
+    llm, _ = make_llm(text("plan"), text("draft"), verdict("revise", rewrite="fixed"))
+    assert run_detailed("x", llm=llm).output == "fixed"
+
+
+def test_reject_withholds_the_draft():
+    llm, _ = make_llm(text("plan"), text("draft"), verdict("reject", issues=["unsafe"]))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.issues) == (REFUSAL, ["unsafe"])
+
+
+def test_failed_review_fails_closed():
+    llm, _ = make_llm(text("plan"), text("draft"), RuntimeError("API down"))
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (UNVERIFIED, "unverified")
+
+
+def test_content_filter_is_returned_as_refusal():
+    refused = ModelResponse(parts=[], finish_reason="content_filter")
+    llm, _ = make_llm(text("plan"), refused)
+    assert run_detailed("x", llm=llm).verdict == "refused"
+
+
+def test_step_limit_stops_the_loop():
+    looping = tool_call("example_tool", {"param": "x"})
+    llm, seen = make_llm(text("plan"), looping, looping, looping, max_steps=2)
+    result = run_detailed("x", llm=llm)
+    assert (result.output, result.verdict) == (INCOMPLETE, "incomplete")
+    assert len(seen) == 3  # plan + 2 act requests; no review
+
+
+def test_model_settings_are_applied():
+    llm, seen = make_llm(text("hi"), max_tokens=500)
+    llm.complete("system", "prompt")
+    assert seen[0][1].model_settings["max_tokens"] == 500
+    # Pydantic AI drops `thinking` for models that can't think (like FunctionModel),
+    # so check what we build rather than what the test model receives.
+    assert LLM(Settings(effort="low"))._model_settings()["thinking"] == "low"
+    assert "thinking" not in LLM(Settings(effort=""))._model_settings()
+
+
+def test_structured_output_follows_a_runtime_schema():
+    """The decision layer's LLM backend builds its schema at runtime (StructuredDict)."""
+    payload = {"route": {"proceed": 0.9, "refuse": 0.1}}
+    llm, seen = make_llm(output(payload))
+    schema = {
+        "type": "object",
+        "properties": {"route": {"type": "object"}},
+        "required": ["route"],
+        "additionalProperties": False,
+    }
+    assert llm.structured("system", "prompt", schema, name="decisions") == payload
+    assert seen[0][1].output_tools[0].parameters_json_schema["required"] == ["route"]

@@ -16,6 +16,9 @@ impl TemplateEngine {
         let mut env = Environment::new();
         // Disable auto-escaping — we're generating source files, not HTML.
         env.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
+        // Rendered files end with a newline exactly when their template does, like
+        // files copied verbatim (minijinja strips the final newline by default).
+        env.set_keep_trailing_newline(true);
         Self { env }
     }
 
@@ -27,6 +30,16 @@ impl TemplateEngine {
     ) -> Result<String, DexError> {
         let rendered = self.env.render_str(template_str, context)?;
         Ok(rendered)
+    }
+
+    /// Evaluate a Jinja2 expression (e.g. `include_ci` or `database == 'postgres'`)
+    /// against `context` and return its truthiness.
+    ///
+    /// A bare variable name behaves as before; names missing from the context
+    /// are undefined and therefore falsy.
+    pub fn eval_condition(&self, expr: &str, context: &minijinja::Value) -> Result<bool, DexError> {
+        let compiled = self.env.compile_expression(expr)?;
+        Ok(compiled.eval(context)?.is_true())
     }
 
     /// Render a path string (for variable interpolation in file paths).
@@ -51,6 +64,38 @@ impl Default for TemplateEngine {
 mod tests {
     use super::*;
     use minijinja::context;
+
+    #[test]
+    fn eval_condition_bare_name_and_expression() {
+        let engine = TemplateEngine::new();
+        let ctx = context! { include_ci => true, database => "postgres", off => false };
+        assert!(engine.eval_condition("include_ci", &ctx).unwrap());
+        assert!(!engine.eval_condition("off", &ctx).unwrap());
+        assert!(!engine.eval_condition("missing", &ctx).unwrap());
+        assert!(
+            engine
+                .eval_condition("database == 'postgres'", &ctx)
+                .unwrap()
+        );
+        assert!(
+            !engine
+                .eval_condition("database == 'lakebase'", &ctx)
+                .unwrap()
+        );
+        assert!(
+            engine
+                .eval_condition("include_ci and database != 'lakebase'", &ctx)
+                .unwrap()
+        );
+        assert!(engine.eval_condition("1 +", &ctx).is_err());
+    }
+
+    #[test]
+    fn render_keeps_trailing_newline() {
+        let engine = TemplateEngine::new();
+        let ctx = context! { name => "x" };
+        assert_eq!(engine.render_string("{{ name }}\n", &ctx).unwrap(), "x\n");
+    }
 
     #[test]
     fn render_simple_string() {

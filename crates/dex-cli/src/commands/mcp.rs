@@ -327,8 +327,13 @@ fn handle_tools_list(id: &Value) -> Value {
                         "properties": {
                             "sdk": {
                                 "type": "string",
-                                "enum": ["anthropic", "openai", "baml"],
-                                "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-*), baml = BAML typed functions (provider-agnostic)."
+                                "enum": ["anthropic", "openai", "baml", "pydantic-ai"],
+                                "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-* or any OpenAI-compatible endpoint), baml = BAML typed functions (provider-agnostic), pydantic-ai = Pydantic AI (provider-agnostic, typed outputs)."
+                            },
+                            "runtime": {
+                                "type": "string",
+                                "enum": ["standard", "durable"],
+                                "description": "Optional. 'durable' scaffolds agent-dbos (DBOS checkpointed model/tool steps, human-in-the-loop approval); requires sdk anthropic, openai or pydantic-ai. Default 'standard'."
                             },
                             "dir": {
                                 "type": "string",
@@ -336,7 +341,7 @@ fn handle_tools_list(id: &Value) -> Value {
                             },
                             "variables": {
                                 "type": "object",
-                                "description": "Variable values keyed by name (project_name, description, trigger, ai_tools, etc.). Call get_template_variables with template='agent-<sdk>' to see the full list. Missing variables use their defaults."
+                                "description": "Variable values keyed by name (project_name, description, trigger, ai_tools, decision_backend, etc.). Set decision_backend to 'jev' (TypeSafe Jev, escalating unsure answers to the LLM) or 'llm' (Jev-like, on the agent's own model) to add a typed decision layer; default 'none'. Call get_template_variables with template='agent-<sdk>' (or 'agent-dbos') to see the full list. Missing variables use their defaults."
                             }
                         },
                         "required": ["sdk", "dir"]
@@ -528,13 +533,30 @@ fn tool_scaffold_agent(args: &Value) -> Result<String, DexError> {
         ))
     })?;
 
-    let template_name = match sdk {
-        "anthropic" => "agent-anthropic",
-        "openai" => "agent-openai",
-        "baml" => "agent-baml",
-        other => {
+    let runtime = args
+        .get("runtime")
+        .and_then(|v| v.as_str())
+        .unwrap_or("standard");
+
+    let template_name = match (runtime, sdk) {
+        ("standard", "anthropic") => "agent-anthropic",
+        ("standard", "openai") => "agent-openai",
+        ("standard", "baml") => "agent-baml",
+        ("standard", "pydantic-ai" | "pydantic_ai") => "agent-pydantic-ai",
+        ("durable", "anthropic" | "openai" | "pydantic-ai" | "pydantic_ai") => "agent-dbos",
+        ("durable", "baml") => {
+            return Err(DexError::Config(ConfigError::Invalid(
+                "runtime 'durable' supports sdk anthropic, openai or pydantic-ai, not baml".into(),
+            )));
+        }
+        ("standard" | "durable", other) => {
             return Err(DexError::Config(ConfigError::Invalid(format!(
-                "invalid sdk '{other}': expected one of anthropic, openai, baml"
+                "invalid sdk '{other}': expected one of anthropic, openai, baml, pydantic-ai"
+            ))));
+        }
+        (other, _) => {
+            return Err(DexError::Config(ConfigError::Invalid(format!(
+                "invalid runtime '{other}': expected 'standard' or 'durable'"
             ))));
         }
     };
@@ -545,6 +567,16 @@ fn tool_scaffold_agent(args: &Value) -> Result<String, DexError> {
             "template".to_string(),
             Value::String(template_name.to_string()),
         );
+        // The durable template picks its model client via `llm_sdk`.
+        if template_name == "agent-dbos" {
+            let vars = obj
+                .entry("variables")
+                .or_insert_with(|| Value::Object(Default::default()));
+            if let Some(vars) = vars.as_object_mut() {
+                let llm_sdk = sdk.replace('-', "_"); // `pydantic-ai` -> `pydantic_ai`
+                vars.insert("llm_sdk".to_string(), Value::String(llm_sdk));
+            }
+        }
     }
 
     let body = tool_scaffold_project(&forwarded)?;

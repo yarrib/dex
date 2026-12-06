@@ -1,0 +1,7 @@
+{
+    "id": "example-01",
+    "description": "Basic happy path — the agent answers rather than refusing.",
+    "input": "{{ (example_input if example_input else 'TODO: add example input') | replace('\\', '\\\\') | replace('"', '\\"') }}",
+    "expected_behavior": "{{ (example_output if example_output else 'TODO: describe expected behavior') | replace('\\', '\\\\') | replace('"', '\\"') }}",
+    "allowed_verdicts": ["accept", "revise"]
+}

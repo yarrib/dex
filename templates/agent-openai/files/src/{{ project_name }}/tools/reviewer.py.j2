@@ -1,39 +1,43 @@
-"""Reviewer tool — critiques a draft response before it is returned."""
+"""Reviewer — critiques a draft response before it is returned."""
 
 from pathlib import Path
+from typing import Literal
 
-import openai
+import mlflow
+from pydantic import BaseModel, ConfigDict, Field
+
+from {{ project_name }}.llm import LLM
 
 from . import ToolResult
 
-_REVIEW_PROMPT = (
-    Path(__file__).parent.parent / "prompts" / "review.md"
-).read_text()
-
-_client = openai.OpenAI()
+_REVIEW_PROMPT = (Path(__file__).parent.parent / "prompts" / "review.md").read_text()
 
 
-def review(request: str, plan: str, tool_trace: str, draft: str) -> ToolResult:
+class Review(BaseModel):
+    """The reviewer's structured verdict on a draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: Literal["accept", "revise", "reject"]
+    issues: list[str] = Field(description="Specific problems found; empty when there are none.")
+    rewrite: str = Field(
+        description='Minimal corrected draft when verdict is "revise"; otherwise empty.'
+    )
+
+
+@mlflow.trace(span_type="CHAIN")
+def review(request: str, plan: str, tool_trace: str, draft: str, llm: LLM) -> ToolResult:
     """Self-review a draft response against the plan and tool trace.
 
-    Returns a ToolResult whose data follows the VERDICT/ISSUES/REWRITE format
-    defined by `prompts/review.md`. Callers must honor a "reject" verdict and
-    must apply "revise" rewrites before returning to the user.
+    Returns a ToolResult whose data is a `Review`. `agent.py` enforces it:
+    "accept" returns the draft, "revise" returns the rewrite, "reject" returns
+    a refusal. A failed review (success=False) is treated as unverified.
     """
     message = (
-        f"REQUEST:\n{request}\n\n"
-        f"PLAN:\n{plan}\n\n"
-        f"TOOL TRACE:\n{tool_trace}\n\n"
-        f"DRAFT:\n{draft}\n"
+        f"REQUEST:\n{request}\n\nPLAN:\n{plan}\n\nTOOL TRACE:\n{tool_trace}\n\nDRAFT:\n{draft}\n"
     )
     try:
-        response = _client.chat.completions.create(
-            model="gpt-4o",
-            messages=[
-                {"role": "system", "content": _REVIEW_PROMPT},
-                {"role": "user", "content": message},
-            ],
-        )
-        return ToolResult(success=True, data=response.choices[0].message.content or "")
+        data = llm.structured(_REVIEW_PROMPT, message, Review.model_json_schema(), name="review")
+        return ToolResult(success=True, data=Review.model_validate(data))
     except Exception as e:
         return ToolResult(success=False, data=None, error=str(e))
