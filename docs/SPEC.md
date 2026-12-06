@@ -400,7 +400,8 @@ All agent templates prompt for the same variables:
 | `example_input` | string | Seeded into eval case |
 | `example_output` | string | Seeded into eval case |
 | `bad_output` | string | Seeded into system prompt constraints |
-| `deploy_target` | choice | `job` / `serving_endpoint` |
+| `deploy_target` | choice | `job` / `serving_endpoint` (gates the serving resource) |
+| `decision_backend` | choice | `none` / `jev` / `llm` — the decision layer (8.4.2); also on `agent-dbos` |
 
 ### 8.3. Generated Structure
 
@@ -468,6 +469,31 @@ Template-engine note: a `[[files]]` entry's `condition` is a Jinja2 expression o
 template variables — a bare name (`include_api`) or a comparison
 (`database == 'postgres'`, `'claude' in ai_tools`). `agent-dbos` uses this to gate files on
 choice variables.
+
+### 8.4.2. Decision Layer (`decision_backend`)
+
+Opt-in on every agent template (`dex agent new --decisions jev|llm`). Adds
+`src/<pkg>/decisions/`:
+
+- `questions.toml` — question sets of typed questions mirroring TypeSafe
+  Jev's primitives: `choice` (label → description, ≤ 255 options), `noul`
+  (yes/no answered as P(yes)), `score` (ordered rubric, ≤ 10 levels).
+  Scaffolded with a `[triage]` set (`route`, `side_effects`, `risk`).
+  `[settings]` holds the backend, Jev model, `confidence_threshold`,
+  `noul_threshold`, and `escalate_on_error`.
+- `decide(set, state)` → `{name: Answer(value, confidence, probabilities,
+  backend, escalated)}`. With the `jev` backend, answers below the confidence
+  threshold are re-asked of the LLM, and a Jev failure escalates everything
+  when `escalate_on_error` is on.
+- Backends: `jev.py` (`typesafe-sdk`, `TYPESAFE_API_KEY`) and `llm.py` (the
+  project's LLM asked for a probability per option — Jev-like, uncalibrated;
+  BAML answers through a typed `Decide` function).
+- Standard runtime: `agent.py` runs a triage gate before planning (`refuse` /
+  `clarify` stop the run; non-autonomous agents stop for confirmation when
+  `side_effects` is true). `agent-dbos`: `triage` is a checkpointed DBOS step
+  before the loop, and `gate()` stops the run as `refused` / `clarify`.
+
+Overrides: `DECISION_BACKEND`, `DECISION_MODEL`, `DECISION_THRESHOLD`.
 
 ### 8.5. Terraform Agent Template (`dabs-tf-agent`)
 

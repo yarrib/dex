@@ -3,6 +3,8 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from {{ project_name }}.agent import (
     INCOMPLETE,
     REFUSAL,
@@ -56,6 +58,15 @@ def make_llm(*responses, **settings):
     fake = FakeCompletions(responses)
     client = SimpleNamespace(chat=SimpleNamespace(completions=fake))
     return LLM(Settings(**settings), client=client), fake
+
+
+@pytest.fixture(autouse=True)
+def _no_triage(monkeypatch):
+    """Skip the decision layer (if present); tests/test_decisions.py covers it."""
+    import {{ project_name }}.agent as agent
+
+    if hasattr(agent, "decide"):
+        monkeypatch.setattr(agent, "decide", lambda *args, **kwargs: {})
 
 
 def test_tools_discovered():

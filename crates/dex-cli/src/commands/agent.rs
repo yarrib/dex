@@ -36,6 +36,12 @@ pub struct NewArgs {
     #[arg(long, value_enum, default_value_t = Runtime::Standard)]
     runtime: Runtime,
 
+    /// Decision layer: typed triage decisions (with confidence) before the agent
+    /// acts. jev = TypeSafe Jev, escalating unsure answers to the LLM; llm = a
+    /// Jev-like stand-in on the agent's own model. If omitted, you'll be prompted.
+    #[arg(long, value_enum)]
+    decisions: Option<DecisionBackend>,
+
     /// Target directory.
     #[arg(short, long, default_value = ".")]
     dir: String,
@@ -98,6 +104,24 @@ impl Sdk {
     }
 }
 
+/// Value of the agent templates' `decision_backend` variable.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+pub enum DecisionBackend {
+    None,
+    Jev,
+    Llm,
+}
+
+impl DecisionBackend {
+    fn as_str(self) -> &'static str {
+        match self {
+            DecisionBackend::None => "none",
+            DecisionBackend::Jev => "jev",
+            DecisionBackend::Llm => "llm",
+        }
+    }
+}
+
 /// Template name plus `(variable, value)` overrides to apply when scaffolding it.
 type TemplateChoice = (&'static str, Vec<(String, String)>);
 
@@ -133,7 +157,10 @@ fn run_new(args: NewArgs) -> Result<(), DexError> {
         None if args.no_prompt => Sdk::Anthropic,
         None => prompt_sdk(args.runtime)?,
     };
-    let (template, overrides) = resolve_template(sdk, args.runtime)?;
+    let (template, mut overrides) = resolve_template(sdk, args.runtime)?;
+    if let Some(backend) = args.decisions {
+        overrides.push(("decision_backend".to_string(), backend.as_str().to_string()));
+    }
 
     let init_args = InitArgs {
         template: template.to_string(),

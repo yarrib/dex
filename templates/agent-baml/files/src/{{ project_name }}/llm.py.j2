@@ -1,7 +1,7 @@
 """BAML adapter — the only module that calls the model.
 
 The typed functions live in `baml_src/agent.baml` (`Complete`, `NextStep`,
-`ReviewDraft`), and the model client and retry policy in
+`ReviewDraft`, `Decide`), and the model client and retry policy in
 `baml_src/clients.baml`. Prose instructions come from `prompts/*.md` and are
 passed in. After editing `baml_src/`, run `uv run baml-cli generate` to
 refresh `baml_client/`.
@@ -66,6 +66,10 @@ class LLM:
             tool_trace=tool_trace,
             draft=draft,
         )
+
+    def probabilities(self, system: str, prompt: str) -> dict[str, dict[str, float]]:
+        """Probability per option, per question (`Decide`)."""
+        return self._call("Decide", instructions=system, prompt=prompt)
 
     def act(self, system: str, prompt: str, tools: dict[str, Tool]) -> ActResult:
         """Run the tool-use loop until the model answers or `max_steps` is spent."""

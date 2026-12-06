@@ -1,0 +1,53 @@
+"""Triage: typed decisions about a task before the agent loop starts.
+
+A checkpointed DBOS step, so a run that recovers after a crash keeps the
+decisions it already made instead of asking the decision model again. The
+questions live in `decisions/questions.toml` (the `[triage]` set).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import asdict
+from typing import Any
+
+from dbos import DBOS
+
+from {{ project_name }}.decisions import decide
+from {{ project_name }}.tracing import traced
+
+AGENT_PURPOSE = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
+REFUSAL = "I can't help with that request."
+CLARIFY = "Could you say more about what you need? The request is too ambiguous to act on."
+
+# decide(question_set, state=...) -> {name: Answer}. Tests install a fake with `set_decider`.
+Decider = Callable[..., dict[str, Any]]
+_decider: Decider | None = None
+
+
+def set_decider(decider: Decider | None) -> None:
+    """Override how triage decides (tests, local dry runs). `None` restores `decide`."""
+    global _decider
+    _decider = decider
+
+
+@DBOS.step(retries_allowed=True, max_attempts=3, interval_seconds=1.0, backoff_rate=2.0)
+@traced("triage", span_type="CHAIN")
+def triage(task: str) -> dict[str, Any]:
+    """Ask the triage questions about `task`; returns `{name: Answer as dict}`."""
+    answers = (_decider or decide)("triage", state={"agent": AGENT_PURPOSE, "request": task})
+    return {name: asdict(answer) for name, answer in answers.items()}
+
+
+def gate(answers: dict[str, Any]) -> tuple[str, str] | None:
+    """`(status, output)` when triage says to stop before the loop, else None.
+
+    Pure function of the recorded answers, so it is safe in the workflow body.
+    Side effects are already guarded per tool by human approval (`needs_approval`).
+    """
+    route = answers.get("route", {}).get("value")
+    if route == "refuse":
+        return "refused", REFUSAL
+    if route == "clarify":
+        return "clarify", CLARIFY
+    return None

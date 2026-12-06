@@ -123,8 +123,15 @@ def test_sse_reconnect_with_last_event_id_replays_nothing_twice(client):
     wait_for(lambda: client.get(f"/runs/{run_id}").json()["status"] == "SUCCESS")
 
     full = stream_events(client, run_id)
-    assert [e["event"] for e in full] == ["started", "turn", "tool_result", "turn", "finished"]
-    assert [int(e["id"]) for e in full] == [0, 1, 2, 3, 4]
+    assert [e["event"] for e in full] == [
+        "started",{% if decision_backend != 'none' %}
+        "triage",{% endif %}
+        "turn",
+        "tool_result",
+        "turn",
+        "finished",
+    ]
+    assert [int(e["id"]) for e in full] == list(range(len(full)))
 
     # Drop after two events, reconnect from the last id we saw: the rest arrive once, in order.
     first = stream_events(client, run_id, stop_after=2)

@@ -1,7 +1,7 @@
 """{{ project_name }} — {{ description }}
 
-Entry point. Runs plan → act → review, and returns only what the reviewer
-lets through.
+Entry point. Runs {% if decision_backend != 'none' %}triage → {% endif %}plan → act → review, and returns only what the
+reviewer lets through.
 """
 
 import json
@@ -14,6 +14,9 @@ from pathlib import Path
 import mlflow
 
 from {{ project_name }}.config import Settings
+{%- if decision_backend != 'none' %}
+from {{ project_name }}.decisions import Answer, decide
+{%- endif %}
 from {{ project_name }}.llm import LLM, autolog
 from {{ project_name }}.tools import ToolCall, discover_tools, format_trace
 from {{ project_name }}.tools.planner import plan as plan_tool
@@ -27,6 +30,14 @@ SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text()
 REFUSAL = "I can't help with that request."
 UNVERIFIED = "I couldn't verify a safe answer to this request, so I'm not returning one."
 INCOMPLETE = "I couldn't finish this request within my step limit."
+{%- if decision_backend != 'none' %}
+CLARIFY = "Could you say more about what you need? The request is too ambiguous to act on."
+CONFIRM = "This request would change data or take an action. Please confirm before I proceed."
+
+AGENT_PURPOSE = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
+AUTONOMOUS = {{ "True" if autonomous else "False" }}
+"""When False, requests with side effects get a confirmation request instead of action."""
+{%- endif %}
 
 
 @dataclass
@@ -35,11 +46,15 @@ class AgentResult:
 
     output: str
     verdict: str
-    """accept | revise | reject (reviewer), or refused | unverified | incomplete."""
+    """accept | revise | reject (reviewer), or refused | unverified | incomplete{% if decision_backend != 'none' %},
+    clarify | needs_confirmation (triage){% endif %}."""
     plan: str = ""
     draft: str = ""
     issues: list[str] = field(default_factory=list)
     tool_calls: list[ToolCall] = field(default_factory=list)
+{%- if decision_backend != 'none' %}
+    decisions: dict[str, Answer] = field(default_factory=dict)
+{%- endif %}
 
 
 def run(input_data: str | None = None) -> str:
@@ -52,6 +67,10 @@ def run_detailed(input_data: str | None = None, *, llm: LLM | None = None) -> Ag
     """Run the agent end-to-end.
 
     Flow:
+{%- if decision_backend != 'none' %}
+      0. Triage   — `decide("triage", ...)` asks the decision model typed questions
+                    (route, side effects, risk) and may stop here: no generation spent.
+{%- endif %}
       1. Plan     — `planner.plan(request)` produces an explicit plan.
       2. Act      — the model works the request, calling tools until it answers
                     or `AGENT_MAX_STEPS` is spent.
@@ -65,6 +84,17 @@ def run_detailed(input_data: str | None = None, *, llm: LLM | None = None) -> Ag
     """
     llm = llm or LLM(Settings.from_env())
     request = input_data or "(no input — scheduled or event-triggered run)"
+{%- if decision_backend != 'none' %}
+
+    # 0. Triage
+    with mlflow.start_span(name="triage", span_type="CHAIN") as span:
+        state = {"agent": AGENT_PURPOSE, "request": request}
+        answers = decide("triage", state=state, llm=llm)
+        span.set_outputs({name: a.value for name, a in answers.items()})
+    gated = _triage_gate(answers)
+    if gated is not None:
+        return gated
+{%- endif %}
 
     # 1. Plan
     plan_result = plan_tool(request, llm=llm)
@@ -79,6 +109,9 @@ def run_detailed(input_data: str | None = None, *, llm: LLM | None = None) -> Ag
     result = AgentResult(
         output="", verdict="", plan=plan_text, draft=act.text, tool_calls=act.tool_calls
     )
+{%- if decision_backend != 'none' %}
+    result.decisions = answers
+{%- endif %}
     if act.stop_reason == "refusal":
         return _finish(result, REFUSAL, "refused")
     if act.stop_reason == "max_steps":
@@ -104,6 +137,22 @@ def run_detailed(input_data: str | None = None, *, llm: LLM | None = None) -> Ag
     if verdict.verdict == "revise":
         return _finish(result, verdict.rewrite or act.text, "revise")
     return _finish(result, REFUSAL, "reject")
+{%- if decision_backend != 'none' %}
+
+
+def _triage_gate(answers: dict[str, Answer]) -> AgentResult | None:
+    """Stop before planning when triage says to. Edit `decisions/questions.toml`
+    to change the questions, and this function to change the policy."""
+    route = answers.get("route")
+    side_effects = answers.get("side_effects")
+    if route is not None and route.value == "refuse":
+        return AgentResult(output=REFUSAL, verdict="refused", decisions=answers)
+    if route is not None and route.value == "clarify":
+        return AgentResult(output=CLARIFY, verdict="clarify", decisions=answers)
+    if not AUTONOMOUS and side_effects is not None and side_effects.value:
+        return AgentResult(output=CONFIRM, verdict="needs_confirmation", decisions=answers)
+    return None
+{%- endif %}
 
 
 def _finish(result: AgentResult, output: str, verdict: str) -> AgentResult:

@@ -26,6 +26,9 @@ from {{ project_name }}.steps.llm import (
     call_model,
 )
 from {{ project_name }}.steps.tools import run_tool, tool_message
+{%- if decision_backend != 'none' %}
+from {{ project_name }}.steps.triage import gate, triage
+{%- endif %}
 from {{ project_name }}.streaming import close_events, emit
 
 
@@ -36,6 +39,14 @@ def agent_run(task: str) -> dict[str, Any]:
     history: list[dict[str, Any]] = start["history"]
     try:
         emit("started", {"task": task})
+{%- if decision_backend != 'none' %}
+        answers = triage(task)  # step: decisions are recorded, never re-asked
+        emit("triage", {name: a["value"] for name, a in answers.items()})
+        stop = gate(answers)
+        if stop is not None:
+            status, output = stop
+            return _finish(RunResult(status=status, output=output, turns=0))
+{%- endif %}
         for turn in range(start["max_turns"]):
             reply = Completion.model_validate(call_model(history))  # step: checkpointed
             history.append(assistant_message(reply))

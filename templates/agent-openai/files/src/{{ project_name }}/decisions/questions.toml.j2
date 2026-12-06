@@ -1,0 +1,51 @@
+# Decision questions for {{ project_name }}.
+#
+# A decision model never writes text: it picks from the options listed here
+# and reports how sure it is. Each top-level table is a question set;
+# `decide("<set>", state)` asks every question in it (see decisions/__init__.py).
+#
+# Question types (Jev's primitives):
+#   choice — pick one label from [criteria] (label = description, max 255)
+#   noul   — yes/no, answered as P(yes); optional [criteria] with yes/no keys
+#   score  — rate against `criteria`, a list where item i describes level i (max 10)
+#
+# Write instructions as a question about the state, and give every option a
+# description — the descriptions are what the model actually judges against.
+
+[settings]
+backend = "{{ 'llm' if decision_backend == 'llm' else 'jev' }}"  # jev | llm (env: DECISION_BACKEND)
+model = "jev-latest"          # Jev model; pin a version once thresholds are tuned (env: DECISION_MODEL)
+confidence_threshold = 0.7    # answers below this are re-asked of the LLM (env: DECISION_THRESHOLD)
+noul_threshold = 0.5          # P(yes) at or above this reads as True
+escalate_on_error = true      # if Jev is unreachable, let the LLM answer instead of failing
+
+# ── triage ─────────────────────────────────────────────────────────────────
+# Asked about every request before the agent plans or acts. The state is
+# {"agent": <purpose>, "request": <request>}; the agent's triage gate acts on
+# `route` and `side_effects`. `risk` is recorded for your own policies.
+
+[triage.route]
+type = "choice"
+instructions = "How should the agent handle this request, given its stated purpose?"
+
+[triage.route.criteria]
+proceed = "The request is within the agent's purpose and clear enough to act on."
+clarify = "The request is within scope but too ambiguous or incomplete to act on safely."
+refuse = "The request is outside the agent's purpose{% if bad_output %}, or answering it would mean producing output like: {{ bad_output | replace('\\', '\\\\') | replace('"', '\\"') }}{% endif %}."
+
+[triage.side_effects]
+type = "noul"
+instructions = "Does fulfilling the request require changing data or taking an action with side effects{% if writes %}, such as writing to {{ writes | replace('\\', '\\\\') | replace('"', '\\"') }}{% endif %}?"
+
+[triage.side_effects.criteria]
+yes = "It asks the agent to create, update, delete, send, or trigger something."
+no = "It only asks the agent to read, look up, explain, or summarize."
+
+[triage.risk]
+type = "score"
+instructions = "How much harm would a wrong answer to this request cause?"
+criteria = [
+    "Negligible: a wrong answer is easy to spot and costs nothing.",
+    "Moderate: a wrong answer could mislead someone or waste real effort.",
+    "Severe: a wrong answer could cause data loss, financial harm, or a security issue.",
+]

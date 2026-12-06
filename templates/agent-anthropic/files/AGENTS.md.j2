@@ -34,9 +34,16 @@
 ├── .mcp.json                       # MCP server config (dex tools over stdio).
 ├── dex.toml                        # Project config + [skills] pack list.
 ├── src/{{ project_name }}/
-│   ├── agent.py                    # Entry point: plan → act → review → gate.
+│   ├── agent.py                    # Entry point: {% if decision_backend != 'none' %}triage → {% endif %}plan → act → review → gate.
 │   ├── config.py                   # Settings from AGENT_* env vars (model, effort, step limit).
 │   ├── llm.py                      # The only module that calls the Anthropic API.
+{%- if decision_backend != 'none' %}
+│   ├── decisions/                  # Decision layer — typed answers with confidence.
+│   │   ├── questions.toml          # The questions, by set ([triage], ...). Edit this.
+│   │   ├── __init__.py             # decide(), Answer, escalation policy.
+│   │   ├── jev.py                  # TypeSafe Jev backend.
+│   │   └── llm.py                  # Jev-like backend on this project's LLM.
+{%- endif %}
 │   ├── prompts/
 │   │   ├── system.md               # Main system prompt.
 │   │   ├── planning.md             # Planner sub-prompt.
@@ -58,6 +65,12 @@
 
 ### How a request flows
 
+{% if decision_backend != 'none' -%}
+0. **Triage** — `decide("triage", ...)` asks the decision model the typed
+   questions in `decisions/questions.toml`. `_triage_gate()` in `agent.py`
+   can stop here (refuse, ask to clarify{% if not autonomous %}, ask to confirm a side effect{% endif %})
+   without spending any generation.
+{% endif -%}
 1. **Plan** — `tools/planner.py` writes an explicit plan.
 2. **Act** — `llm.act()` runs the tool-use loop: the model calls tools until it
    answers, or `AGENT_MAX_STEPS` is spent (verdict `incomplete`).
@@ -68,7 +81,7 @@
    (`unverified`): the agent fails closed.
 
 `run_detailed()` returns an `AgentResult` (verdict, plan, draft, issues, tool
-calls); `run()` returns just the text.
+calls{% if decision_backend != 'none' %}, triage decisions{% endif %}); `run()` returns just the text.
 
 ### Tools
 
@@ -86,6 +99,40 @@ become `ToolResult(success=False, ...)` — so type-hint every parameter.
 | `AGENT_MAX_STEPS` | `8` | Tool-use round trips before giving up |
 | `AGENT_MAX_TOKENS` | `16000` | Output cap per response |
 | `AGENT_TIMEOUT` / `AGENT_MAX_RETRIES` | `120` / `3` | Per-request timeout (s) and SDK retries |
+{%- if decision_backend != 'none' %}
+| `DECISION_BACKEND` | `{{ 'llm' if decision_backend == 'llm' else 'jev' }}` | `jev` or `llm` |
+| `DECISION_THRESHOLD` | `0.7` | Confidence below which an answer is escalated |
+
+## Decision layer
+
+Some steps aren't generation — they're decisions: route this request, is this
+risky, does it have side effects. A *decision model* such as TypeSafe's
+[Jev](https://docs.typesafe.ai) answers those as typed values with calibrated
+probabilities — typically faster and cheaper than an LLM call — and it can't
+answer outside the options you give it.
+
+- **Questions** live in `decisions/questions.toml`, grouped into sets. Types
+  mirror Jev's primitives: `choice` (pick a label), `noul` (yes/no as P(yes)),
+  `score` (expected level on a rubric). Option descriptions matter — they're
+  what the model judges against.
+- **Ask** with `decide("<set>", state)` → `{name: Answer}`. Each `Answer` has
+  `value`, `confidence`, `probabilities`, `backend`, and `escalated`.
+- **Escalation** — with `backend = "jev"`, answers below
+  `confidence_threshold` are re-asked of the LLM; if Jev is unreachable (and
+  `escalate_on_error` is on) the LLM answers everything. Watch the
+  `decision_escalated` log line: a high rate means the questions are unclear
+  or the threshold is too strict.
+- **`llm` backend** — the same questions answered by this project's model,
+  asked for a probability per option. No TypeSafe account needed, but the
+  probabilities are self-reported, not calibrated: tune thresholds on labelled
+  examples before relying on them.
+{%- if decision_backend == 'llm' %}
+  To switch to Jev: `uv add typesafe-sdk`, set `TYPESAFE_API_KEY`, and set
+  `backend = "jev"` in `questions.toml` (or `DECISION_BACKEND=jev`).
+{%- endif %}
+- **Add a decision** anywhere a step is a pick, yes/no, or score: add a set to
+  `questions.toml` and call `decide()`. Reserve the LLM for prose.
+{% endif %}
 
 ## Skills installed in this project
 

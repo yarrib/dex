@@ -85,6 +85,14 @@ default = "job"
 required = false
 
 [[variables]]
+name = "decision_backend"
+prompt = "Decision layer: typed triage decisions before the agent acts (jev = TypeSafe Jev with LLM escalation, llm = Jev-like via the agent's model)"
+type = "choice"
+choices = ["none", "jev", "llm"]
+default = "none"
+required = false
+
+[[variables]]
 name = "ai_tools"
 prompt = "Which AI coding assistants should this project support?"
 type = "multi"
@@ -107,6 +115,16 @@ src = ".mcp.json.j2"
 condition = "include_mcp"
 context_role = "ai_config"
 context_description = "MCP server config for AI coding assistants"
+
+[[files]]
+src = "src/{{ project_name }}/decisions"
+condition = "decision_backend != 'none'"
+context_role = "decision_layer"
+context_description = "Typed decisions (Jev or Jev-like LLM) with confidence-based escalation"
+
+[[files]]
+src = "tests/test_decisions.py.j2"
+condition = "decision_backend != 'none'"
 
 [[files]]
 src = "resources/{{ project_name }}_serving.yml.j2"

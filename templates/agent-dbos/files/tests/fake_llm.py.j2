@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import threading
+{%- if decision_backend != 'none' %}
+from collections.abc import Callable
+{%- endif %}
 from pathlib import Path
 from typing import Any
 
@@ -50,3 +53,13 @@ def llm_turns(log_path: str | Path) -> list[int]:
     if not path.exists():
         return []
     return [json.loads(line)["turn"] for line in path.read_text().splitlines() if line]
+{%- if decision_backend != 'none' %}
+
+
+def triage_answers(route: str = "proceed") -> Callable[..., dict[str, Any]]:
+    """A stand-in for `decide` that answers triage's `route` without a model."""
+    from {{ project_name }}.decisions import Answer
+
+    answer = Answer("route", "choice", route, 0.99, {}, "fake")
+    return lambda *args, **kwargs: {"route": answer}
+{%- endif %}

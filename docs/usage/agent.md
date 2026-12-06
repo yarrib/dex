@@ -8,7 +8,7 @@ Desktop, or any MCP client out of the box.
 
 ```
 dex agent new [--sdk <anthropic|openai|baml>] [--runtime <standard|durable>]
-              [--dir <path>] [--no-prompt]
+              [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
 ```
 
@@ -51,7 +51,8 @@ Prompts asked (defaults from `template.toml`):
 | `reads` / `writes` | Data sources / sinks |
 | `autonomous` | Act without confirmation (bool) |
 | `example_input` / `example_output` / `bad_output` | Seeded into evals |
-| `deploy_target` | `job` / `serving_endpoint` |
+| `deploy_target` | `job` / `serving_endpoint` (adds the serving resource) |
+| `decision_backend` | `none` / `jev` / `llm` — see [Decision layer](#decision-layer-jev) (`--decisions`) |
 | `ai_tools` | Multi-select: `claude`, `cursor`, `copilot`, `generic` (default: all) |
 | `include_mcp` | Write `.mcp.json` (default: true) |
 
@@ -130,6 +131,43 @@ created lazily, so `uv run pytest` works offline in a fresh project.
 | `anthropic` | `claude-opus-5-5` | `output_config.format` (JSON schema) | `mlflow.anthropic.autolog()` |
 | `openai` | `gpt-5.5`; `OPENAI_BASE_URL` for Azure OpenAI or Databricks serving endpoints | strict `json_schema` | `mlflow.openai.autolog()` |
 | `baml` | `baml_src/clients.baml`, or a `provider/model` override | typed BAML functions | an `LLM` span per BAML call |
+
+## Decision layer (Jev)
+
+Many agent steps aren't generation — they're decisions: *route this
+request*, *does it have side effects*, *how risky is it*. A **decision model**
+such as TypeSafe's [Jev](https://docs.typesafe.ai) answers those as typed
+values with calibrated probabilities, and can't answer outside the options it
+is given. `--decisions` (the `decision_backend` variable, on every agent
+template including `agent-dbos`) adds a decision layer built around that idea:
+
+```bash
+dex agent new --sdk anthropic --decisions jev                 # Jev, escalating unsure answers to the LLM
+dex agent new --sdk openai --decisions llm                    # Jev-like, on the agent's own model
+dex agent new --sdk openai --runtime durable --decisions jev  # triage as a checkpointed DBOS step
+```
+
+- **`decisions/questions.toml`** — question sets using Jev's primitives:
+  `choice` (pick a label), `noul` (yes/no as P(yes)), and `score` (expected
+  level on a rubric). Scaffolded with a `[triage]` set (`route`,
+  `side_effects`, `risk`) seeded from your answers.
+- **`decide("triage", state)`** returns an `Answer` per question with
+  `value`, `confidence`, `probabilities`, `backend`, and `escalated`.
+- **Triage gate** — before planning, the agent can refuse or ask to clarify
+  (and, in the standard runtime, non-autonomous agents ask to confirm a side
+  effect) without spending any generation. In `agent-dbos` triage is a DBOS
+  step, so a recovered run keeps its decisions.
+- **`jev` backend** — answers below `confidence_threshold` are re-asked of
+  the LLM, and if Jev is unreachable the LLM answers everything
+  (`escalate_on_error`); if that escalation fails, Jev's answers stand. Needs
+  `TYPESAFE_API_KEY`.
+- **`llm` backend** — the same questions answered by the project's own model,
+  asked for a probability per option: no extra account, but the probabilities
+  are self-reported, not calibrated. Switch to Jev later with
+  `uv add typesafe-sdk` and `DECISION_BACKEND=jev`.
+
+`decisions/__init__.py`, `jev.py` and `questions.toml` are identical in every
+agent template; only the LLM call underneath differs.
 
 ## Using it from a coding assistant
 
