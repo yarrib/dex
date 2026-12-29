@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Contributing - dex</title>
+        <title>Contributing - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5618022e.js";
+            window.path_to_searchindex_js = "searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-ef3fcac0.js"></script>
+        <script src="toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
@@ -206,14 +206,14 @@ cargo build
 </table>
 </div>
 <h2 id="architecture"><a class="header" href="#architecture">Architecture</a></h2>
-<pre><code>crates/dex-core/    Rust library — all business logic, no UI
-crates/dex-cli/     Rust binary — clap CLI, dialoguer prompts, console output
+<pre><code>crates/espal-core/    Rust library — all business logic, no UI
+crates/espal-cli/     Rust binary — clap CLI, dialoguer prompts, console output
 templates/          Built-in Jinja2 templates, embedded at compile time
 </code></pre>
 <p><strong>Rules:</strong></p>
 <ul>
-<li><code>dex-core</code> has no terminal output. It returns data; <code>dex-cli</code> renders it.</li>
-<li><code>dex-cli</code> owns all user interaction: prompts, formatting, error display.</li>
+<li><code>espal-core</code> has no terminal output. It returns data; <code>espal-cli</code> renders it.</li>
+<li><code>espal-cli</code> owns all user interaction: prompts, formatting, error display.</li>
 <li>Config is TOML. No YAML, no JSON for config.</li>
 <li>Template files use <code>.j2</code> extension (Jinja2/minijinja syntax).</li>
 <li>No <code>unwrap()</code> or <code>expect()</code> in library code — propagate with <code>?</code>.</li>
@@ -223,14 +223,14 @@ templates/          Built-in Jinja2 templates, embedded at compile time
 <li>Create <code>templates/&lt;name&gt;/template.toml</code> (see <a href="usage/templates.html">Template Reference</a>)</li>
 <li>Create <code>templates/&lt;name&gt;/files/</code> with Jinja2 template files</li>
 <li>Run <code>make build</code> to embed the template in the binary</li>
-<li>Test with <code>dex init --template &lt;name&gt;</code></li>
+<li>Test with <code>espal init --template &lt;name&gt;</code></li>
 </ol>
 <h2 id="adding-a-subcommand"><a class="header" href="#adding-a-subcommand">Adding a subcommand</a></h2>
 <ol>
-<li>Add core logic to <code>crates/dex-core/src/</code> (new module or extend existing)</li>
-<li>Expose via <code>dex-core</code>’s public API in <code>lib.rs</code></li>
-<li>Add clap command in <code>crates/dex-cli/src/commands/</code></li>
-<li>Register in <code>crates/dex-cli/src/main.rs</code></li>
+<li>Add core logic to <code>crates/espal-core/src/</code> (new module or extend existing)</li>
+<li>Expose via <code>espal-core</code>’s public API in <code>lib.rs</code></li>
+<li>Add clap command in <code>crates/espal-cli/src/commands/</code></li>
+<li>Register in <code>crates/espal-cli/src/main.rs</code></li>
 <li>Add tests at each layer</li>
 <li>Update <code>docs/SPEC.md</code> with the command’s interface</li>
 </ol>

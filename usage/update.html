@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>dex update - dex</title>
+        <title>espal update - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -180,18 +180,19 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="dex-update"><a class="header" href="#dex-update">dex update</a></h1>
+                        <h1 id="espal-update"><a class="header" href="#espal-update">espal update</a></h1>
 <p>Re-apply template changes to an already-generated project, without clobbering
 your local edits.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
-<pre><code>dex update [OPTIONS]
+<pre><code>espal update [OPTIONS]
 </code></pre>
 <h2 id="how-it-works"><a class="header" href="#how-it-works">How it works</a></h2>
-<p>When you scaffold a project, <code>dex init</code> records state under <code>.dex/</code> (the
+<p>When you scaffold a project, <code>espal init</code> records state under <code>.espal/</code> (the
 template source, the ref it was generated from, and your answers), plus a
-rendered baseline in <code>.dex/cache/baseline.json</code>.</p>
-<p><code>dex update</code> renders the template twice with your recorded answers — once at the
-old ref (from the baseline cache) and once at the target ref — and performs a
+rendered baseline in <code>.espal/baseline.json</code>. Commit the whole <code>.espal/</code> directory:
+anyone who clones the project can then run <code>espal update</code>.</p>
+<p><code>espal update</code> renders the template twice with your recorded answers — once at the
+old ref (from the baseline) and once at the target ref — and performs a
 per-file <strong>3-way merge</strong> into your working tree:</p>
 <ul>
 <li><strong>base</strong> = the template as it was rendered when you generated the project,</li>
@@ -202,7 +203,7 @@ per-file <strong>3-way merge</strong> into your working tree:</p>
 the template changed the same lines are written with standard <strong>git conflict
 markers</strong> (<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> / <code>=======</code> / <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>) for you to resolve, then commit.
 Files that aren’t part of the template are never touched, so unrelated local
-work never conflicts. <code>dex update</code> exits <code>0</code> even when there are conflicts —
+work never conflicts. <code>espal update</code> exits <code>0</code> even when there are conflicts —
 they’re a normal, expected outcome.</p>
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <div class="table-wrapper">
@@ -220,13 +221,13 @@ they’re a normal, expected outcome.</p>
 </div>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <pre><code class="language-bash"># Pull the latest template changes into the current project
-dex update
+espal update
 
 # See what would change first
-dex update --dry-run
+espal update --dry-run
 
 # Move to a specific template version
-dex update --ref v1.4.0
+espal update --ref v1.4.0
 </code></pre>
 <h2 id="update-hooks"><a class="header" href="#update-hooks">Update hooks</a></h2>
 <p>A template can declare commands to run around an update in its <code>template.toml</code>:</p>
@@ -234,23 +235,36 @@ dex update --ref v1.4.0
 pre_update  = "git stash --keep-index"
 post_update = "uv sync"
 </code></pre>
-<p>These are copied into <code>.dex/manifest.toml</code> at generation time (and are
+<p>These are copied into <code>.espal/manifest.toml</code> at generation time (and are
 user-editable there). <code>pre_update</code> runs before anything is planned;
 <code>post_update</code> runs after changes are applied. Both are rendered with your
 answers, prompt for confirmation unless <code>--no-prompt</code> is passed, and are
 non-fatal — a failing hook warns rather than aborting.</p>
+<h2 id="on-a-schedule"><a class="header" href="#on-a-schedule">On a schedule</a></h2>
+<p>To have GitHub run updates and open pull requests for you, see
+<a href="update-agent.html">Scheduled updates</a>.</p>
 <h2 id="offline"><a class="header" href="#offline">Offline</a></h2>
 <p>Updates work offline for directory and embedded templates. For remote
-templates, <code>dex update</code> fetches when it can and otherwise resolves the target
+templates, <code>espal update</code> fetches when it can and otherwise resolves the target
 from the local cache clone; it only errors if the requested ref isn’t available
 locally.</p>
 <h2 id="state-layout"><a class="header" href="#state-layout">State layout</a></h2>
-<pre><code>.dex/
+<pre><code>.espal/
   manifest.toml        # template source, ref, answers, hooks — commit this
   history.toml         # append-only log of applied updates — commit this
-  .gitignore           # ignores cache/
-  cache/baseline.json  # rendered baseline for the recorded ref (not committed)
+  baseline.json        # template as rendered at the recorded ref — commit this
 </code></pre>
+<h2 id="projects-generated-by-v080-or-earlier"><a class="header" href="#projects-generated-by-v080-or-earlier">Projects generated by v0.8.0 or earlier</a></h2>
+<p>Those versions kept the baseline in <code>.espal/cache/</code>, which git ignored, so
+<code>espal update</code> only worked on the machine that generated the project. The next
+<code>espal update</code> moves it to <code>.espal/baseline.json</code>; commit that file.</p>
+<ul>
+<li><strong>Remote templates:</strong> run it from any clone. The baseline is rebuilt from the
+commit recorded in <code>manifest.toml</code>.</li>
+<li><strong>Built-in and directory templates:</strong> run it on the machine that last ran
+<code>espal init</code> or <code>espal update</code>, because the old template version isn’t available
+anywhere else.</li>
+</ul>
 
                     </main>
 
@@ -260,7 +274,7 @@ locally.</p>
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../usage/templates.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../usage/update-agent.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -274,7 +288,7 @@ locally.</p>
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../usage/templates.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../usage/update-agent.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

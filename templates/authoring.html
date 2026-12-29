@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Authoring - dex</title>
+        <title>Authoring - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -181,7 +181,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="template-authoring-guide"><a class="header" href="#template-authoring-guide">Template Authoring Guide</a></h1>
-<p>A dex template is a directory with a manifest (<code>template.toml</code>) and a <code>files/</code> subtree of Jinja2 template files. Templates are embedded into the dex binary at compile time via <code>include_dir</code>.</p>
+<p>A espal template is a directory with a manifest (<code>template.toml</code>) and a <code>files/</code> subtree of Jinja2 template files. Templates are embedded into the Espalier binary at compile time via <code>include_dir</code>.</p>
 <h2 id="directory-layout"><a class="header" href="#directory-layout">Directory layout</a></h2>
 <pre><code>templates/&lt;template-name&gt;/
 ├── template.toml          # manifest: metadata, variables, file rules
@@ -195,13 +195,13 @@
 <h2 id="templatetoml-reference"><a class="header" href="#templatetoml-reference">template.toml reference</a></h2>
 <h3 id="template--metadata"><a class="header" href="#template--metadata"><code>[template]</code> — metadata</a></h3>
 <pre><code class="language-toml">[template]
-name = "my-template"          # unique identifier, used with dex init --template
-description = "Short description shown in dex init --help"
+name = "my-template"          # unique identifier, used with espal init --template
+description = "Short description shown in espal init --help"
 version = "0.1.0"
-min_dex_version = "0.1.0"    # minimum dex version required
+min_espal_version = "0.1.0"    # minimum espal version required
 </code></pre>
 <h3 id="variables--input-variables"><a class="header" href="#variables--input-variables"><code>[[variables]]</code> — input variables</a></h3>
-<p>Each variable becomes a prompt in <code>dex init</code> and a value available in templates.</p>
+<p>Each variable becomes a prompt in <code>espal init</code> and a value available in templates.</p>
 <pre><code class="language-toml">[[variables]]
 name = "project_name"         # variable name, referenced in templates as {{ project_name }}
 prompt = "Project name"       # text shown to the user
@@ -275,8 +275,8 @@ condition = "'claude' in ai_tools"
 <p>An undefined variable is falsy; an invalid expression fails the scaffold with an error.</p>
 <p>If no <code>[[files]]</code> entry exists for a path, it is always included.</p>
 <h3 id="hooks--update-hooks"><a class="header" href="#hooks--update-hooks"><code>[hooks]</code> — update hooks</a></h3>
-<p>Declare commands for <code>dex update</code> to run around a re-apply. They’re copied into
-the generated project’s <code>.dex/manifest.toml</code> (where users can edit them),
+<p>Declare commands for <code>espal update</code> to run around a re-apply. They’re copied into
+the generated project’s <code>.espal/manifest.toml</code> (where users can edit them),
 rendered with the project’s answers, and run in the project directory.</p>
 <pre><code class="language-toml">[hooks]
 pre_update  = "git stash --keep-index"   # runs before changes are planned
@@ -285,7 +285,7 @@ post_update = "uv sync"                   # runs after changes are applied
 <p>Hooks prompt for confirmation unless <code>--no-prompt</code> is passed, and are non-fatal
 (a failure warns rather than aborting). Only <code>pre_update</code>/<code>post_update</code> are
 executed; the older <code>pre_scaffold</code>/<code>post_scaffold</code> keys are parsed but not run.
-For a command to run right after <code>dex init</code>, use <code>[on_success]</code> instead.</p>
+For a command to run right after <code>espal init</code>, use <code>[on_success]</code> instead.</p>
 <h2 id="writing-template-files"><a class="header" href="#writing-template-files">Writing template files</a></h2>
 <p>Template files use <a href="https://jinja.palletsprojects.com/">Jinja2</a> syntax, rendered by <a href="https://github.com/mitsuhiko/minijinja">minijinja</a> in Rust. Use the <code>.j2</code> extension for any file that needs rendering.</p>
 <pre><code class="language-python"># src/{{ project_name }}/main.py.j2
@@ -322,8 +322,8 @@ requires-python = "&gt;={{ python_version }}"
 <pre><code class="language-bash">cargo build
 </code></pre>
 <p>Then test with:</p>
-<pre><code class="language-bash">dex init --template my-template --dir /tmp/test-output
-dex init --template my-template --no-prompt --dir /tmp/test-output-defaults
+<pre><code class="language-bash">espal init --template my-template --dir /tmp/test-output
+espal init --template my-template --no-prompt --dir /tmp/test-output-defaults
 </code></pre>
 <p>Inspect the output to verify files were rendered correctly.</p>
 <h2 id="tips"><a class="header" href="#tips">Tips</a></h2>

@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Building Org Templates - dex</title>
+        <title>Building Org Templates - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -181,16 +181,16 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="building-org-templates"><a class="header" href="#building-org-templates">Building Org Templates</a></h1>
-<p>This guide walks through building a custom template for your team — from first file to everyone on your org using it seamlessly alongside the dex built-ins.</p>
+<p>This guide walks through building a custom template for your team — from first file to everyone on your org using it seamlessly alongside the Espalier built-ins.</p>
 <h2 id="what-youre-building"><a class="header" href="#what-youre-building">What you’re building</a></h2>
-<p>A custom template works exactly like a built-in: users run <code>dex init --template your-name</code>, get interactive prompts, and a project appears. The only difference is that you authored it.</p>
+<p>A custom template works exactly like a built-in: users run <code>espal init --template your-name</code>, get interactive prompts, and a project appears. The only difference is that you authored it.</p>
 <hr>
 <h2 id="1-pick-a-name-and-create-the-directory"><a class="header" href="#1-pick-a-name-and-create-the-directory">1. Pick a name and create the directory</a></h2>
-<p>Template names must be unique within the set of templates dex sees (built-ins + your org templates). Use a prefix to avoid collisions:</p>
+<p>Template names must be unique within the set of templates Espalier sees (built-ins + your org templates). Use a prefix to avoid collisions:</p>
 <pre><code class="language-bash">mkdir -p acme-etl/files
 </code></pre>
 <p>Your template directory should be inside a dedicated templates repo or within your org CLI package:</p>
-<pre><code>acme-dex-templates/
+<pre><code>acme-espal-templates/
 ├── acme-etl/
 ├── acme-ml/
 └── acme-serving/
@@ -203,7 +203,7 @@
 name        = "acme-etl"
 description = "Acme standard DLT ingestion pipeline"
 version     = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 # --- Variables ---
 
@@ -257,7 +257,7 @@ condition = "include_notebook"
 <p>Template files live in <code>files/</code>. Files with a <code>.j2</code> extension are rendered through minijinja (Jinja2 syntax). Files without <code>.j2</code> are copied verbatim.</p>
 <pre><code>acme-etl/
 └── files/
-    ├── dex.toml.j2
+    ├── espal.toml.j2
     ├── pyproject.toml.j2
     ├── databricks.yml.j2
     ├── README.md.j2
@@ -275,12 +275,12 @@ condition = "include_notebook"
         └── exploration.py.j2
 </code></pre>
 <p><strong>Variable substitution in filenames and directory names:</strong></p>
-<p>dex substitutes <code>{{ variable }}</code> in both file and directory names before writing. No <code>.j2</code> extension needed for the name itself — only the file <em>content</em> needs <code>.j2</code>.</p>
+<p>Espalier substitutes <code>{{ variable }}</code> in both file and directory names before writing. No <code>.j2</code> extension needed for the name itself — only the file <em>content</em> needs <code>.j2</code>.</p>
 <p><strong>Example file — <code>src/{{ project_name }}/__init__.py</code>:</strong></p>
 <pre><code class="language-python">"""{{ project_name }}"""
 </code></pre>
 <p>(Copied verbatim — no <code>.j2</code> needed for trivial files.)</p>
-<p><strong>Example file — <code>dex.toml.j2</code>:</strong></p>
+<p><strong>Example file — <code>espal.toml.j2</code>:</strong></p>
 <pre><code class="language-toml">[project]
 name     = "{{ project_name }}"
 template = "acme-etl"
@@ -338,27 +338,27 @@ dev = [
 <hr>
 <h2 id="4-test-locally"><a class="header" href="#4-test-locally">4. Test locally</a></h2>
 <p>Before sharing, test that the template renders correctly. There is no
-<code>--template-dir</code> flag — dex discovers a directory of templates through config.
-The quickest way to test in isolation is a throwaway project whose <code>dex.toml</code>
+<code>--template-dir</code> flag — Espalier discovers a directory of templates through config.
+The quickest way to test in isolation is a throwaway project whose <code>espal.toml</code>
 points at your templates directory:</p>
 <pre><code class="language-bash">mkdir -p /tmp/tmpl-test &amp;&amp; cd /tmp/tmpl-test
 printf '[project]\nname = "scratch"\n\n[templates]\ndir = "%s"\n' \
-  ~/acme-dex-templates &gt; dex.toml
+  ~/acme-espal-templates &gt; espal.toml
 
 # Interactive
-dex init --template acme-etl --dir /tmp/test-etl
+espal init --template acme-etl --dir /tmp/test-etl
 
 # Non-interactive (tests --no-prompt path + all defaults)
-dex init --template acme-etl --no-prompt --dir /tmp/test-etl-defaults
+espal init --template acme-etl --no-prompt --dir /tmp/test-etl-defaults
 </code></pre>
-<p>(dex reads <code>dex.toml</code> from the current directory, so run <code>dex init</code> from
+<p>(Espalier reads <code>espal.toml</code> from the current directory, so run <code>espal init</code> from
 <code>/tmp/tmpl-test</code>.)</p>
 <p>Check the output:</p>
 <pre><code class="language-bash"># Verify files exist
 ls /tmp/test-etl
 
 # Verify variable substitution
-cat /tmp/test-etl/dex.toml
+cat /tmp/test-etl/espal.toml
 cat /tmp/test-etl/pyproject.toml
 
 # Verify directory names were substituted
@@ -381,38 +381,38 @@ ls /tmp/test-etl/src/
 <hr>
 <h2 id="5-make-it-available-to-your-team"><a class="header" href="#5-make-it-available-to-your-team">5. Make it available to your team</a></h2>
 <p>There are two ways to share templates across your org. Use whichever fits your infrastructure.</p>
-<h3 id="option-a-remote-git-repository-dex-manages-the-clone"><a class="header" href="#option-a-remote-git-repository-dex-manages-the-clone">Option A: Remote git repository (dex manages the clone)</a></h3>
-<p>Host the templates directory as a git repo and let dex clone and update it. Add
-to <code>~/.config/dex/config.toml</code>:</p>
+<h3 id="option-a-remote-git-repository-espalier-manages-the-clone"><a class="header" href="#option-a-remote-git-repository-espalier-manages-the-clone">Option A: Remote git repository (Espalier manages the clone)</a></h3>
+<p>Host the templates directory as a git repo and let Espalier clone and update it. Add
+to <code>~/.config/espal/config.toml</code>:</p>
 <pre><code class="language-toml">[[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "v1.2.0"   # optional: pin a tag/branch/commit; omit for default branch
 </code></pre>
-<p>dex clones into <code>~/.cache/dex/templates/&lt;name&gt;</code> on first use and <code>git pull</code>s it
+<p>Espalier clones into <code>~/.cache/espal/templates/&lt;name&gt;</code> on first use and <code>git pull</code>s it
 on later runs — no manual cloning or updating. Bumping <code>ref</code> rolls everyone to a
 new version.</p>
 <h3 id="option-b-shared-local-directory"><a class="header" href="#option-b-shared-local-directory">Option B: Shared local directory</a></h3>
 <p>If you’d rather manage the checkout yourself, clone once and point <code>dir</code> at it:</p>
-<pre><code class="language-bash">git clone https://github.com/acme/acme-dex-templates ~/acme-dex-templates
+<pre><code class="language-bash">git clone https://github.com/acme/acme-espal-templates ~/acme-espal-templates
 </code></pre>
-<pre><code class="language-toml"># ~/.config/dex/config.toml
+<pre><code class="language-toml"># ~/.config/espal/config.toml
 [templates]
-dir = "~/acme-dex-templates"   # a single path string, not a list
+dir = "~/acme-espal-templates"   # a single path string, not a list
 </code></pre>
-<p>Update with <code>git -C ~/acme-dex-templates pull</code>.</p>
+<p>Update with <code>git -C ~/acme-espal-templates pull</code>.</p>
 <h3 id="option-c-project-local-templates"><a class="header" href="#option-c-project-local-templates">Option C: Project-local templates</a></h3>
 <p>For templates that belong to a specific project or monorepo, commit them into a
-<code>templates/</code> directory at the repo root and opt in from <code>dex.toml</code>. dex does not
+<code>templates/</code> directory at the repo root and opt in from <code>espal.toml</code>. Espalier does not
 auto-scan <code>./templates/</code>, so name it explicitly:</p>
 <pre><code>my-platform/
-├── dex.toml          # [templates] dir = "templates"
+├── espal.toml          # [templates] dir = "templates"
 └── templates/
     └── acme-etl/
         ├── template.toml
         └── files/
 </code></pre>
-<pre><code class="language-toml"># dex.toml
+<pre><code class="language-toml"># espal.toml
 [templates]
 dir = "templates"
 </code></pre>
@@ -425,35 +425,35 @@ dir = "templates"
 source_path    = "abfss://raw@acme.dfs.core.windows.net/landing/"
 </code></pre>
 <p>Team members reference it with <code>--standards</code>:</p>
-<pre><code class="language-bash">dex init --template acme-etl --standards ~/acme-standards.toml --dir my_pipeline
+<pre><code class="language-bash">espal init --template acme-etl --standards ~/acme-standards.toml --dir my_pipeline
 </code></pre>
 <p>To apply it automatically without the flag, save it at the default location
-<code>~/.config/dex/standards.toml</code> — dex loads that file whenever <code>--standards</code> is
+<code>~/.config/espal/standards.toml</code> — Espalier loads that file whenever <code>--standards</code> is
 omitted.</p>
 <hr>
 <h2 id="7-full-team-onboarding-checklist"><a class="header" href="#7-full-team-onboarding-checklist">7. Full team onboarding checklist</a></h2>
 <p>Once templates are authored and hosted, onboarding a new engineer takes two minutes:</p>
-<pre><code class="language-bash"># 1. Install dex
+<pre><code class="language-bash"># 1. Install espal
 curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
 
-# 2. Point dex at the org templates (dex manages the clone)
-mkdir -p ~/.config/dex
-cat &gt;&gt; ~/.config/dex/config.toml &lt;&lt;'EOF'
+# 2. Point espal at the org templates (espal manages the clone)
+mkdir -p ~/.config/espal
+cat &gt;&gt; ~/.config/espal/config.toml &lt;&lt;'EOF'
 [[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "v1.2.0"
 EOF
 
 # 3. Done — scaffold a project
-dex init --template acme-etl --dir my_pipeline
+espal init --template acme-etl --dir my_pipeline
 </code></pre>
 <hr>
 <h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
 <li><a href="authoring.html">Template Authoring Guide</a> — full <code>template.toml</code> reference</li>
 <li><a href="built-in.html">Built-in Templates</a> — study the built-ins as worked examples</li>
-<li><a href="../usage/init.html">dex init</a> — all CLI flags including <code>--preset</code> and <code>--standards</code></li>
+<li><a href="../usage/init.html">espal init</a> — all CLI flags including <code>--preset</code> and <code>--standards</code></li>
 <li><a href="../../examples/README.html"><code>examples/</code></a> — a runnable version of this entire setup</li>
 </ul>
 

@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>dex mcp serve - dex</title>
+        <title>espal mcp serve - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -180,15 +180,15 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="dex-mcp-serve"><a class="header" href="#dex-mcp-serve">dex mcp serve</a></h1>
-<p>Start the dex MCP server to expose dex tools to Claude and other MCP clients.</p>
+                        <h1 id="espal-mcp-serve"><a class="header" href="#espal-mcp-serve">espal mcp serve</a></h1>
+<p>Start the Espalier MCP server to expose Espalier tools to Claude and other MCP clients.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
-<pre><code>dex mcp serve
+<pre><code>espal mcp serve
 </code></pre>
 <h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
 <p>The MCP (Model Context Protocol) server lets AI coding tools — Claude Code, Claude
 Desktop, Cursor, VS Code / GitHub Copilot, OpenAI Codex, Zed, Google Antigravity,
-and any other MCP-capable client — call dex operations directly: scaffolding
+and any other MCP-capable client — call Espalier operations directly: scaffolding
 projects, listing templates, and creating agents without leaving the chat interface.</p>
 <h2 id="available-tools"><a class="header" href="#available-tools">Available tools</a></h2>
 <div class="table-wrapper">
@@ -205,29 +205,29 @@ projects, listing templates, and creating agents without leaving the chat interf
 </table>
 </div>
 <h2 id="installation"><a class="header" href="#installation">Installation</a></h2>
-<p>Install the <code>dex</code> binary first — the MCP server is built in, no separate install needed.</p>
+<p>Install the <code>espal</code> binary first — the MCP server is built in, no separate install needed.</p>
 <p><strong>Install script (Linux/macOS):</strong></p>
 <pre><code class="language-bash">curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
 </code></pre>
 <p><strong>Build from source:</strong></p>
-<pre><code class="language-bash">cargo install --path crates/dex-cli
+<pre><code class="language-bash">cargo install --path crates/espal-cli
 </code></pre>
 <p>See <a href="../installation.html">Installation</a> for full details.</p>
-<h2 id="quick-setup-dex-mcp-install"><a class="header" href="#quick-setup-dex-mcp-install">Quick setup: <code>dex mcp install</code></a></h2>
-<p>The fastest way to wire dex into your editors is to let dex write the config for
-you. It merges a <code>dex</code> entry into each client’s config file <strong>without disturbing
+<h2 id="quick-setup-espal-mcp-install"><a class="header" href="#quick-setup-espal-mcp-install">Quick setup: <code>espal mcp install</code></a></h2>
+<p>The fastest way to wire Espalier into your editors is to let Espalier write the config for
+you. It merges a <code>espal</code> entry into each client’s config file <strong>without disturbing
 any servers you already have</strong>.</p>
 <pre><code class="language-bash"># Interactive picker over all supported clients
-dex mcp install
+espal mcp install
 
 # Or target specific clients
-dex mcp install --client claude-code --client cursor
+espal mcp install --client claude-code --client cursor
 
 # Or wire up everything
-dex mcp install --all
+espal mcp install --all
 
 # Preview the exact changes without writing anything
-dex mcp install --all --dry-run
+espal mcp install --all --dry-run
 </code></pre>
 <p>Supported <code>--client</code> values: <code>claude-code</code>, <code>claude-desktop</code>, <code>cursor</code>, <code>vscode</code>
 (alias <code>copilot</code>), <code>codex</code>, <code>zed</code>, <code>antigravity</code>.</p>
@@ -241,7 +241,7 @@ dex mcp install --all --dry-run
 <tr><td><code>--all</code></td><td>Wire up every supported client</td></tr>
 <tr><td><code>--client &lt;name&gt;</code></td><td>Target one client (repeatable)</td></tr>
 <tr><td><code>--dir &lt;path&gt;</code></td><td>Project dir for project-scoped clients (<code>claude-code</code>, <code>vscode</code>); defaults to <code>.</code></td></tr>
-<tr><td><code>--command &lt;path&gt;</code></td><td>Executable the client launches; defaults to <code>dex</code>. Use an absolute path if dex isn’t on the client’s <code>PATH</code></td></tr>
+<tr><td><code>--command &lt;path&gt;</code></td><td>Executable the client launches; defaults to <code>espal</code>. Use an absolute path if Espalier isn’t on the client’s <code>PATH</code></td></tr>
 <tr><td><code>--dry-run</code></td><td>Print the resulting config for each client without writing</td></tr>
 </tbody>
 </table>
@@ -250,8 +250,8 @@ dex mcp install --all --dry-run
 the change. The install script can also run this for you at the end of a binary
 install.</p>
 <h2 id="wiring-into-a-client-manually"><a class="header" href="#wiring-into-a-client-manually">Wiring into a client manually</a></h2>
-<p>Prefer to edit config by hand, or using a client <code>dex mcp install</code> doesn’t cover?
-Every client launches the same command — <code>dex mcp serve</code> — over stdio. Only the
+<p>Prefer to edit config by hand, or using a client <code>espal mcp install</code> doesn’t cover?
+Every client launches the same command — <code>espal mcp serve</code> — over stdio. Only the
 config file location and its surrounding shape differ. The shapes you’ll see are:</p>
 <ul>
 <li><strong><code>mcpServers</code> JSON</strong> — Claude Desktop, Claude Code, Cursor, Antigravity</li>
@@ -262,33 +262,33 @@ config file location and its surrounding shape differ. The shapes you’ll see a
 <blockquote>
 <p><strong>PATH note (read this first):</strong> GUI apps (Claude Desktop, Cursor, Zed,
 Antigravity, VS Code) often don’t inherit your shell’s <code>PATH</code>, so a bare
-<code>"dex"</code> may fail with “command not found”. If a server won’t start, run
-<code>which dex</code> and use the absolute path instead — e.g.
-<code>"command": "/Users/you/.local/bin/dex"</code>.</p>
+<code>"espal"</code> may fail with “command not found”. If a server won’t start, run
+<code>which espal</code> and use the absolute path instead — e.g.
+<code>"command": "/Users/you/.local/bin/espal"</code>.</p>
 </blockquote>
 <h3 id="claude-code"><a class="header" href="#claude-code">Claude Code</a></h3>
 <p>Quickest path is the CLI:</p>
 <pre><code class="language-bash"># project scope — writes .mcp.json in the current directory (shareable with your team)
-claude mcp add dex --scope project -- dex mcp serve
+claude mcp add espal --scope project -- espal mcp serve
 
 # user scope — available across all your projects
-claude mcp add dex --scope user -- dex mcp serve
+claude mcp add espal --scope user -- espal mcp serve
 </code></pre>
 <p>Or create <code>.mcp.json</code> at your project root by hand:</p>
 <pre><code class="language-json">{
   "mcpServers": {
-    "dex": { "command": "dex", "args": ["mcp", "serve"] }
+    "espal": { "command": "espal", "args": ["mcp", "serve"] }
   }
 }
 </code></pre>
 <p>Claude Code starts the server automatically when you open the project. Run <code>/mcp</code>
-to confirm the <code>dex</code> server is connected.</p>
+to confirm the <code>espal</code> server is connected.</p>
 <h3 id="claude-desktop"><a class="header" href="#claude-desktop">Claude Desktop</a></h3>
 <p>Add to <code>claude_desktop_config.json</code> (Settings → Developer → Edit Config), then
-restart the app. The dex tools appear in the tool picker.</p>
+restart the app. The Espalier tools appear in the tool picker.</p>
 <pre><code class="language-json">{
   "mcpServers": {
-    "dex": { "command": "dex", "args": ["mcp", "serve"] }
+    "espal": { "command": "espal", "args": ["mcp", "serve"] }
   }
 }
 </code></pre>
@@ -296,7 +296,7 @@ restart the app. The dex tools appear in the tool picker.</p>
 <p>Add to <code>~/.cursor/mcp.json</code> (global) or <code>.cursor/mcp.json</code> (project root):</p>
 <pre><code class="language-json">{
   "mcpServers": {
-    "dex": { "command": "dex", "args": ["mcp", "serve"] }
+    "espal": { "command": "espal", "args": ["mcp", "serve"] }
   }
 }
 </code></pre>
@@ -306,18 +306,18 @@ restart the app. The dex tools appear in the tool picker.</p>
 <strong>MCP: Add Server</strong> command):</p>
 <pre><code class="language-json">{
   "servers": {
-    "dex": { "type": "stdio", "command": "dex", "args": ["mcp", "serve"] }
+    "espal": { "type": "stdio", "command": "espal", "args": ["mcp", "serve"] }
   }
 }
 </code></pre>
-<p>Open the Copilot Chat <strong>Agent</strong> view and check the tools picker; dex’s tools
+<p>Open the Copilot Chat <strong>Agent</strong> view and check the tools picker; Espalier’s tools
 appear once the server starts. (The standalone GitHub Copilot CLI uses its own
-<code>copilot mcp add</code> command with the same <code>dex mcp serve</code> invocation.)</p>
+<code>copilot mcp add</code> command with the same <code>espal mcp serve</code> invocation.)</p>
 <h3 id="openai-codex-cli"><a class="header" href="#openai-codex-cli">OpenAI Codex CLI</a></h3>
 <p>Codex uses TOML, not JSON. Add to <code>~/.codex/config.toml</code> (or run
 <code>codex mcp add</code>):</p>
-<pre><code class="language-toml">[mcp_servers.dex]
-command = "dex"
+<pre><code class="language-toml">[mcp_servers.espal]
+command = "espal"
 args = ["mcp", "serve"]
 </code></pre>
 <h3 id="zed"><a class="header" href="#zed">Zed</a></h3>
@@ -325,9 +325,9 @@ args = ["mcp", "serve"]
 <code>cmd</code>/<code>ctrl</code>+<code>,</code>):</p>
 <pre><code class="language-json">{
   "context_servers": {
-    "dex": {
+    "espal": {
       "source": "custom",
-      "command": "dex",
+      "command": "espal",
       "args": ["mcp", "serve"],
       "env": {}
     }
@@ -335,7 +335,7 @@ args = ["mcp", "serve"]
 }
 </code></pre>
 <p>Zed restarts the context server on save — no editor restart needed. Check the
-Agent Panel settings for a green indicator next to <code>dex</code>.</p>
+Agent Panel settings for a green indicator next to <code>espal</code>.</p>
 <h3 id="google-antigravity"><a class="header" href="#google-antigravity">Google Antigravity</a></h3>
 <p>Antigravity uses the <code>mcpServers</code> shape at
 <code>~/.gemini/config/mcp_config.json</code>. Either edit that file directly, or in the
@@ -343,18 +343,18 @@ IDE open the <strong>MCP Servers</strong> panel (the <code>...</code> dropdown o
 <strong>Manage MCP Servers</strong> → <strong>View raw config</strong>:</p>
 <pre><code class="language-json">{
   "mcpServers": {
-    "dex": { "command": "dex", "args": ["mcp", "serve"] }
+    "espal": { "command": "espal", "args": ["mcp", "serve"] }
   }
 }
 </code></pre>
 <h3 id="any-other-mcp-client"><a class="header" href="#any-other-mcp-client">Any other MCP client</a></h3>
-<p>dex follows the standard MCP stdio transport, so any compliant client works.
-Whatever the config format, the two things it needs are the <strong>command</strong> (<code>dex</code>)
+<p>Espalier follows the standard MCP stdio transport, so any compliant client works.
+Whatever the config format, the two things it needs are the <strong>command</strong> (<code>espal</code>)
 and its <strong>args</strong> (<code>["mcp", "serve"]</code>). Map those onto the client’s schema.</p>
 <h2 id="usage-examples"><a class="header" href="#usage-examples">Usage examples</a></h2>
 <p>Once connected, you can prompt your assistant naturally:</p>
 <p><strong>List templates:</strong></p>
-<pre><code>What dex templates are available?
+<pre><code>What espal templates are available?
 </code></pre>
 <p><strong>Inspect a template:</strong></p>
 <pre><code>What variables does the dabs-package template need?
@@ -369,7 +369,7 @@ and its <strong>args</strong> (<code>["mcp", "serve"]</code>). Map those onto th
 <h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
 <li><a href="../installation.html">Installation</a></li>
-<li><a href="init.html">dex init</a> — scaffold directly from the CLI</li>
+<li><a href="init.html">espal init</a> — scaffold directly from the CLI</li>
 </ul>
 
                     </main>

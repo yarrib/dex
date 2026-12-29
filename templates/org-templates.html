@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Org Template Registries - dex</title>
+        <title>Org Template Registries - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -187,16 +187,16 @@ or git repository. Users reference them the same way as built-in templates.</p>
 <ol>
 <li>Create a directory of templates following the <a href="authoring.html">authoring guide</a></li>
 <li>Distribute the directory (git repo, shared filesystem, etc.)</li>
-<li>Users point dex at the templates via <code>~/.config/dex/config.toml</code></li>
+<li>Users point Espalier at the templates via <code>~/.config/espal/config.toml</code></li>
 </ol>
 <p>No package manager, no Python, no runtime required.</p>
 <hr>
 <h2 id="1-create-the-template-directory"><a class="header" href="#1-create-the-template-directory">1. Create the template directory</a></h2>
-<pre><code>acme-dex-templates/
+<pre><code>acme-espal-templates/
 ├── acme-etl/
 │   ├── template.toml
 │   └── files/
-│       ├── dex.toml.j2
+│       ├── espal.toml.j2
 │       ├── pyproject.toml.j2
 │       ├── README.md.j2
 │       └── src/
@@ -212,45 +212,45 @@ or git repository. Users reference them the same way as built-in templates.</p>
 <p>Host the templates in a git repository, or sync the directory to a shared
 location your team can reach.</p>
 <hr>
-<h2 id="3-configure-dex-to-find-the-templates"><a class="header" href="#3-configure-dex-to-find-the-templates">3. Configure dex to find the templates</a></h2>
+<h2 id="3-configure-espalier-to-find-the-templates"><a class="header" href="#3-configure-espalier-to-find-the-templates">3. Configure Espalier to find the templates</a></h2>
 <h3 id="per-user-local-directory"><a class="header" href="#per-user-local-directory">Per-user, local directory</a></h3>
-<p>Point <code>~/.config/dex/config.toml</code> at a directory of templates. <code>dir</code> is a
+<p>Point <code>~/.config/espal/config.toml</code> at a directory of templates. <code>dir</code> is a
 single path string (not a list, and not <code>paths</code>):</p>
 <pre><code class="language-toml">[templates]
-dir = "~/acme-dex-templates"
+dir = "~/acme-espal-templates"
 </code></pre>
-<p>Now all <code>dex</code> commands on this machine can use the org templates.</p>
+<p>Now all <code>espal</code> commands on this machine can use the org templates.</p>
 <h3 id="per-user-remote-git-repo"><a class="header" href="#per-user-remote-git-repo">Per-user, remote git repo</a></h3>
-<p>Let dex own the clone. It clones each repo into its cache
-(<code>~/.cache/dex/templates/&lt;name&gt;</code>) on first use and <code>git pull</code>s it on later
+<p>Let Espalier own the clone. It clones each repo into its cache
+(<code>~/.cache/espal/templates/&lt;name&gt;</code>) on first use and <code>git pull</code>s it on later
 runs, so engineers never clone or update by hand:</p>
 <pre><code class="language-toml">[[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "main"   # optional: branch, tag, or commit
 </code></pre>
 <p>You can list <code>dir</code> and one or more <code>[[templates.remotes]]</code> together.</p>
 <h3 id="per-project"><a class="header" href="#per-project">Per-project</a></h3>
-<p>Keep templates inside a project repo and opt in from its <code>dex.toml</code>. dex does
+<p>Keep templates inside a project repo and opt in from its <code>espal.toml</code>. Espalier does
 not auto-scan <code>./templates/</code>, so name the directory explicitly:</p>
 <pre><code>my-project/
-├── dex.toml          # [templates] dir = "templates"
+├── espal.toml          # [templates] dir = "templates"
 └── templates/
     └── acme-etl/
         ├── template.toml
         └── files/
 </code></pre>
-<pre><code class="language-toml"># dex.toml
+<pre><code class="language-toml"># espal.toml
 [templates]
 dir = "templates"
 </code></pre>
 <hr>
 <h2 id="user-experience"><a class="header" href="#user-experience">User experience</a></h2>
 <p>After configuring the templates path, users have all built-in templates plus the org templates:</p>
-<pre><code class="language-bash">dex init --template default       # built-in
-dex init --template dabs-package  # built-in
-dex init --template acme-etl      # org template
-dex init --template acme-ml       # org template
+<pre><code class="language-bash">espal init --template default       # built-in
+espal init --template dabs-package  # built-in
+espal init --template acme-etl      # org template
+espal init --template acme-ml       # org template
 </code></pre>
 <p>If an org template name conflicts with a built-in, the org template takes precedence.</p>
 <hr>
@@ -259,24 +259,24 @@ dex init --template acme-ml       # org template
 templates:</p>
 <pre><code class="language-toml">[[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "v1.2.0"
 </code></pre>
 <p>With a local <code>dir</code>, pin in your team’s setup instructions instead:</p>
-<pre><code class="language-bash">git clone --branch v1.2.0 https://github.com/acme/acme-dex-templates ~/acme-dex-templates
+<pre><code class="language-bash">git clone --branch v1.2.0 https://github.com/acme/acme-espal-templates ~/acme-espal-templates
 </code></pre>
 <h2 id="monorepo-pattern"><a class="header" href="#monorepo-pattern">Monorepo pattern</a></h2>
 <p>If templates live in a monorepo alongside other tooling, point <code>dir</code> at the
 subdirectory:</p>
-<pre><code class="language-toml"># ~/.config/dex/config.toml
+<pre><code class="language-toml"># ~/.config/espal/config.toml
 [templates]
-dir = "~/acme-platform/dex-templates"
+dir = "~/acme-platform/espal-templates"
 </code></pre>
 <hr>
 <h2 id="a-runnable-example"><a class="header" href="#a-runnable-example">A runnable example</a></h2>
 <p><a href="../../examples/README.html"><code>examples/</code></a> contains a complete worked setup: a
-sample <code>acme-dex-templates</code> repo with a working <code>acme-etl</code> template, plus
-example <code>config.toml</code>, <code>standards.toml</code>, <code>presets.toml</code>, and project <code>dex.toml</code>
+sample <code>acme-espal-templates</code> repo with a working <code>acme-etl</code> template, plus
+example <code>config.toml</code>, <code>standards.toml</code>, <code>presets.toml</code>, and project <code>espal.toml</code>
 files you can copy.</p>
 
                     </main>
@@ -287,7 +287,7 @@ files you can copy.</p>
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../why-dex.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../why-espal.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -301,7 +301,7 @@ files you can copy.</p>
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../why-dex.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../why-espal.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

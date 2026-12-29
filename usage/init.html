@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>dex init - dex</title>
+        <title>espal init - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -180,10 +180,10 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="dex-init"><a class="header" href="#dex-init">dex init</a></h1>
+                        <h1 id="espal-init"><a class="header" href="#espal-init">espal init</a></h1>
 <p>Scaffold a new project from a template.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
-<pre><code>dex init [OPTIONS] [DIRECTORY]
+<pre><code>espal init [OPTIONS] [DIRECTORY]
 </code></pre>
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <div class="table-wrapper">
@@ -203,19 +203,19 @@
 </div>
 <h2 id="examples"><a class="header" href="#examples">Examples</a></h2>
 <pre><code class="language-bash"># Scaffold into a new directory, prompting for all variables
-dex init --template dabs-package --dir my_project
+espal init --template dabs-package --dir my_project
 
 # Non-interactive: use all defaults
-dex init --template dabs-package --no-prompt --dir my_project
+espal init --template dabs-package --no-prompt --dir my_project
 
 # Pre-fill variables from a preset profile
-dex init --template dabs-package --preset ml-project --dir my_project
+espal init --template dabs-package --preset ml-project --dir my_project
 
 # Use a team standards file
-dex init --template default --standards ./org-standards.toml --dir my_package
+espal init --template default --standards ./org-standards.toml --dir my_package
 </code></pre>
 <h2 id="interactive-prompts"><a class="header" href="#interactive-prompts">Interactive prompts</a></h2>
-<p>When you run <code>dex init</code> without <code>--no-prompt</code>, it asks for each variable defined in the template’s manifest. For example, <code>dabs-package</code> asks:</p>
+<p>When you run <code>espal init</code> without <code>--no-prompt</code>, it asks for each variable defined in the template’s manifest. For example, <code>dabs-package</code> asks:</p>
 <pre><code>Project name [my_project]:
 Python version (3.12, 3.11) [3.12]:
 Include exploration notebook? [Y/n]:
@@ -223,7 +223,7 @@ Include job definition? [Y/n]:
 Use serverless compute? [y/N]:
 </code></pre>
 <h2 id="listing-available-templates"><a class="header" href="#listing-available-templates">Listing available templates</a></h2>
-<pre><code class="language-bash">dex init --help
+<pre><code class="language-bash">espal init --help
 </code></pre>
 <p>Lists all built-in templates with names and descriptions.</p>
 

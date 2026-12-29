@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Built-in Templates - dex</title>
+        <title>Built-in Templates - espal</title>
 
 
         <!-- Custom HTML head -->
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5618022e.js";
+            window.path_to_searchindex_js = "../searchindex-dde794e8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-ef3fcac0.js"></script>
+        <script src="../toc-5fb30401.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">dex</h1>
+                    <h1 class="menu-title">espal</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -181,7 +181,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="built-in-templates"><a class="header" href="#built-in-templates">Built-in Templates</a></h1>
-<p>dex ships a family of built-in templates, embedded in the binary at compile time. All support <code>--no-prompt</code> for CI/scripting use.</p>
+<p>Espalier ships a family of built-in templates, embedded in the binary at compile time. All support <code>--no-prompt</code> for CI/scripting use.</p>
 <h2 id="choosing-a-template"><a class="header" href="#choosing-a-template">Choosing a template</a></h2>
 <div class="table-wrapper">
 <table>
@@ -208,7 +208,7 @@ for backwards compatibility.</p>
 (uv, ruff, ty, pytest, dev/staging/prod targets, a base job, CI/CD callers) plus optional
 components gated by boolean variables. Pick a profile with <code>--preset</code>; interactive prompting
 is the power-user path.</p>
-<pre><code class="language-bash">dex init -t dabs-platform --preset data_eng \
+<pre><code class="language-bash">espal init -t dabs-platform --preset data_eng \
     --presets-file templates/dabs-platform/presets.toml --dir my_bundle
 </code></pre>
 <p><strong>Profiles</strong> (from <code>presets.toml</code>):</p>
@@ -230,13 +230,13 @@ is the power-user path.</p>
 <code>include_observability</code>, <code>include_agent</code>, <code>include_app</code>, <code>include_lakebase</code>,
 <code>include_react</code>, plus <code>shared_code_source</code> (<code>none</code>/<code>workspace</code>/<code>path</code>/<code>wheel</code>).</p>
 <p><strong>Generated files:</strong> always emits <code>pyproject.toml</code>, <code>databricks.yml</code> (dev/staging/prod),
-<code>dex.toml</code>, a base job, <code>src/</code>, <code>tests/</code>, and <code>.github/workflows/{ci,cd}.yml</code> that call
+<code>espal.toml</code>, a base job, <code>src/</code>, <code>tests/</code>, and <code>.github/workflows/{ci,cd}.yml</code> that call
 your org’s central reusable workflows (<code>central_ci_ref</code> / <code>central_cd_ref</code>). Each enabled
 component adds its own gated directory (<code>pipeline/</code>, <code>ml/</code>, <code>serving_rt/</code>, <code>serving_batch/</code>,
 <code>observability/</code>, <code>agent/</code>, <code>app/</code>, <code>lakebase/</code>, <code>frontend/</code>).</p>
 <blockquote>
 <p><strong>Distribution:</strong> point an org registry at this template with <code>[[templates.remotes]]</code>
-in <code>~/.config/dex/config.toml</code>, and ship org constants via <code>standards.toml</code>. See the
+in <code>~/.config/espal/config.toml</code>, and ship org constants via <code>standards.toml</code>. See the
 template’s own README (<code>templates/dabs-platform/README.md</code>).</p>
 </blockquote>
 <hr>
@@ -246,9 +246,9 @@ checkpointed <a href="https://docs.dbos.dev/python/">DBOS</a> step and the agent
 <code>kill -9</code> mid-run, restart, and the run finishes with exactly one model call per step and one
 side effect per action. It sits beside <code>agent-openai</code> / <code>agent-anthropic</code> / <code>agent-baml</code>, which
 scaffold the agent logic but not its orchestration.</p>
-<pre><code class="language-bash">dex init --template agent-dbos --dir my_agent
-dex agent new --runtime durable --sdk anthropic      # same template, llm_sdk preset
-dex init -t agent-dbos --no-prompt --answers answers.toml
+<pre><code class="language-bash">espal init --template agent-dbos --dir my_agent
+espal agent new --runtime durable --sdk anthropic      # same template, llm_sdk preset
+espal init -t agent-dbos --no-prompt --answers answers.toml
 </code></pre>
 <p><strong>When to use:</strong> runs longer than one request — multi-step tool use, background jobs, anything
 that waits on a human. For a single-shot agent, use <code>agent-openai</code> / <code>agent-anthropic</code>.</p>
@@ -292,7 +292,7 @@ tests/                      # fake LLM; crash tests kill a real worker process
 evals/                      # runner.py + cases/*.json
 docker-compose.yml          # local Postgres 16                    (database = postgres)
 databricks.yml, app.yaml, resources/app.yml                        (deploy_target = databricks_app)
-dbos-config.yaml, dex.toml, AGENTS.md, CLAUDE.md, README.md, .env.example
+dbos-config.yaml, espal.toml, AGENTS.md, CLAUDE.md, README.md, .env.example
 .claude/skills/durable-workflows/SKILL.md   # replay rules for coding assistants (when `claude` in ai_tools)
 </code></pre>
 <p><strong>Replay-safety rules</strong> (stated in the generated <code>AGENTS.md</code> and skill): workflow code is
@@ -311,7 +311,7 @@ after launch) and workflow streams (<code>write_stream</code>/<code>read_stream<
 <h2 id="default"><a class="header" href="#default">default</a></h2>
 <p>A minimal Python package for general-purpose development.</p>
 <p><strong>When to use:</strong> Prototyping, standalone scripts, or non-Databricks Python projects. No DABs config included.</p>
-<pre><code class="language-bash">dex init --template default --dir my_package
+<pre><code class="language-bash">espal init --template default --dir my_package
 </code></pre>
 <p><strong>Variables:</strong></p>
 <div class="table-wrapper">
@@ -346,7 +346,7 @@ README.md
 </blockquote>
 <p>A full Databricks Asset Bundle Python package. The go-to template for production Databricks jobs.</p>
 <p><strong>When to use:</strong> Any Databricks job that runs Python code — ETL scripts, batch jobs, data quality checks. Includes multi-target deploy config (dev/staging/prod) out of the box.</p>
-<pre><code class="language-bash">dex init --template dabs-package --dir my_project
+<pre><code class="language-bash">espal init --template dabs-package --dir my_project
 </code></pre>
 <p><strong>Variables:</strong></p>
 <div class="table-wrapper">
@@ -386,7 +386,7 @@ README.md
 </blockquote>
 <p>A DLT (Delta Live Tables) pipeline project with Autoloader ingestion.</p>
 <p><strong>When to use:</strong> Streaming or batch ingestion pipelines where data arrives in cloud storage and needs to be loaded into Delta tables. Autoloader handles schema inference and file tracking automatically.</p>
-<pre><code class="language-bash">dex init --template dabs-etl --dir my_pipeline
+<pre><code class="language-bash">espal init --template dabs-etl --dir my_pipeline
 </code></pre>
 <p><strong>Variables:</strong></p>
 <div class="table-wrapper">
@@ -426,7 +426,7 @@ README.md
 </blockquote>
 <p>An MLflow training project with model registry integration and optional model serving.</p>
 <p><strong>When to use:</strong> Supervised ML workflows — feature engineering, training, evaluation, and registration to Unity Catalog model registry. Optionally deploys a real-time serving endpoint.</p>
-<pre><code class="language-bash">dex init --template dabs-ml --dir my_model
+<pre><code class="language-bash">espal init --template dabs-ml --dir my_model
 </code></pre>
 <p><strong>Variables:</strong></p>
 <div class="table-wrapper">
@@ -468,7 +468,7 @@ README.md
 </blockquote>
 <p>An AI agent project using <code>mlflow.pyfunc</code> for packaging and Databricks model serving for deployment.</p>
 <p><strong>When to use:</strong> Building a custom AI agent or LLM-powered application that needs to be deployed as a Databricks model serving endpoint. Optionally includes a vector search retriever for RAG patterns.</p>
-<pre><code class="language-bash">dex init --template dabs-aiagent --dir my_agent
+<pre><code class="language-bash">espal init --template dabs-aiagent --dir my_agent
 </code></pre>
 <p><strong>Variables:</strong></p>
 <div class="table-wrapper">
