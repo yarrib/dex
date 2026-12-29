@@ -71,13 +71,12 @@ pre-fill those values org-wide — including for Databricks-specific variables l
 `workspace_url`, `cluster_id`, and `python_version`. Teams can ship a `standards.toml` with
 their Espalier onboarding guide and skip the majority of prompts entirely.
 
-### Org templates without forking Databricks tooling
+### Projects stay up to date after day one
 
-DABs templates live inside the Databricks CLI codebase. If your org wants a custom template
-that deviates from Databricks' defaults, you're maintaining a fork or working around it.
-Espalier's org template model is first-class: point to a directory or a git repo in
-`~/.config/espal/config.toml`, and `espal init` picks it up alongside built-in templates. No fork,
-no separate tool, no special distribution mechanism.
+`databricks bundle init` can use your own template from a folder or git repo, and
+that's a good way to start a bundle. It runs once, though: when the template changes
+later, existing projects don't. `espal update` merges those changes into projects you
+have already generated and keeps local edits. See [espal update](usage/update.md).
 
 ---
 

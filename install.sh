@@ -1,12 +1,12 @@
 #!/usr/bin/env sh
 # espal installer
-# Usage: curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+# Usage: curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 # Options:
 #   --platform linux   Force Linux target
 #   --platform macos   Force macOS target
 set -eu
 
-REPO="yarrib/dex"
+REPO="yarrib/espalier"
 GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
 GITHUB_RELEASES="https://github.com/${REPO}/releases/download"
 INSTALL_DIR="${HOME}/.local/bin"

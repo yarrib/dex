@@ -39,7 +39,7 @@ jobs:
 {% endif %}
       - name: Install espal
         run: |
-          curl -sSfL https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+          curl -sSfL https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 {% if scope == "project" %}
       - name: Update from the template

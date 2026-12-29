@@ -31,7 +31,7 @@ Install the `espal` binary first — the MCP server is built in, no separate ins
 **Install script (Linux/macOS):**
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 ```
 
 **Build from source:**
