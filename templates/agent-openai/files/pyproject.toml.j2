@@ -27,9 +27,6 @@ dev = [
     "ruff>=0.4",
 ]
 
-[tool.uv]
-python-version = "{{ python_version }}"
-
 [tool.ruff]
 target-version = "py{{ python_version | replace('.', '') }}"
 line-length = 99

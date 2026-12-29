@@ -1,18 +1,13 @@
-# Lakebase (Postgres) resources. Parent -> child ordering matters.
-# NOTE: `databricks bundle destroy` does NOT tear down Lakebase projects — delete
-# them via the CLI. Requires databricks CLI >= 0.287.0.
+# Lakebase (Postgres) project. Databricks creates its `production` branch and a
+# read-write endpoint automatically. Requires Databricks CLI >= 0.287.0.
+#
+# `databricks bundle destroy` deletes the project and its databases. It can be
+# recovered for 7 days, and the same project_id can't be reused in that time.
 resources:
   postgres_projects:
     {{ project_name }}_pg:
-      name: ${bundle.target}-{{ project_name }}
-
-  postgres_branches:
-    {{ project_name }}_pg_main:
-      project_id: ${resources.postgres_projects.{{ project_name }}_pg.id}
-      name: main
-
-  postgres_endpoints:
-    {{ project_name }}_pg_endpoint:
-      project_id: ${resources.postgres_projects.{{ project_name }}_pg.id}
-      branch_id: ${resources.postgres_branches.{{ project_name }}_pg_main.id}
-      type: READ_WRITE
+      project_id: ${bundle.target}-{{ project_name | replace('_', '-') }}
+      display_name: "{{ project_name }} (${bundle.target})"
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 2

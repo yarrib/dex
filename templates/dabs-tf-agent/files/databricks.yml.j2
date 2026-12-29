@@ -6,12 +6,7 @@ artifacts:
     type: whl
     build: uv build
 
-workspace:
-  host: ${var.workspace_url}
-
 variables:
-  workspace_url:
-    description: Databricks workspace URL
   catalog:
     description: Unity Catalog catalog name
     default: main
@@ -30,29 +25,36 @@ variables:
 include:
   - resources/*.yml
 
+# Workspace address: the CLI uses your default profile or DATABRICKS_HOST. To pin a
+# target to a workspace, add this under it (variables are not allowed here):
+#   workspace:
+#     host: https://adb-1234567890123456.7.azuredatabricks.net
 targets:
   dev:
     mode: development
     default: true
     variables:
-      workspace_url: ""
       catalog: dev
       schema: {{ project_name }}_dev
 
   staging:
     mode: development
     variables:
-      workspace_url: ""
       catalog: staging
       schema: {{ project_name }}_staging
 
   prod:
     mode: production
+    workspace:
+      # One copy per deploying identity. Deploy prod from CI, or use a shared folder.
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
-      workspace_url: ""
       catalog: main
       schema: {{ project_name }}
 {% if headless_auth == "service_principal" %}
     run_as:
       service_principal_name: ${var.service_principal_id}
+    permissions:
+      - service_principal_name: ${var.service_principal_id}
+        level: CAN_MANAGE
 {% endif %}

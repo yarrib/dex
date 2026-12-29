@@ -24,7 +24,9 @@ experiment_name = dbutils.widgets.get("experiment_name")
 # Falls back to the widget value when running the notebook standalone.
 try:
     model_version = dbutils.jobs.taskValues.get(
-        taskKey="deploy_agent", key="model_version", debugValue=dbutils.widgets.get("model_version")
+        taskKey="deploy_agent",
+        key="model_version",
+        debugValue=dbutils.widgets.get("model_version"),
     )
 except Exception:
     model_version = dbutils.widgets.get("model_version")

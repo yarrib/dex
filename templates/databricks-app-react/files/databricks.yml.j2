@@ -1,33 +1,24 @@
 bundle:
   name: {{ project_name }}
 
-workspace:
-  host: ${var.workspace_url}
-
-variables:
-  workspace_url:
-    description: Databricks workspace URL
-
 resources:
   apps:
     {{ project_name }}_app:
-      name: "${bundle.target}-{{ project_name }}"
+      name: "${bundle.target}-{{ project_name | replace('_', '-') }}"
       description: "{{ app_title if app_title else project_name }} — Next.js app on Databricks"
       source_code_path: .
       config:
         command: ["npm", "run", "start"]
 
+# Workspace address: the CLI uses your default profile or DATABRICKS_HOST. To pin a
+# target to a workspace, add this under it (variables are not allowed here):
+#   workspace:
+#     host: https://adb-1234567890123456.7.azuredatabricks.net
 targets:
   dev:
     default: true
     mode: development
-    variables:
-      workspace_url: ""
 
   staging:
-    variables:
-      workspace_url: ""
 
   prod:
-    variables:
-      workspace_url: ""

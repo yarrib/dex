@@ -55,11 +55,12 @@ There is no separate lock step needed.
 
 ## Configuration
 
+The workspace comes from your default Databricks CLI profile or `DATABRICKS_HOST`.
+
 Bundle variables (set via `--var` or `databricks.yml` target overrides):
 
 | Variable | Description | Default |
 |---|---|---|
-| `workspace_url` | Databricks workspace URL | _(required)_ |
 | `catalog` | Unity Catalog catalog name | `dev` / `staging` / `prod` |
 | `schema` | Unity Catalog schema name | `{{ project_name }}_dev` |
 {% if not warehouse_id %}| `warehouse_id` | SQL warehouse ID for data queries | _(required)_ |

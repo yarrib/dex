@@ -27,7 +27,7 @@ def retrieve(query: str, num_results: int = 5) -> list[str]:
         "VECTOR_SEARCH_INDEX",
         # TODO: set VECTOR_SEARCH_INDEX to your Unity Catalog index path.
         # Format: catalog.schema.index_name
-        "${var.catalog}.${var.schema}.{{ project_name }}_index",
+        "main.default.{{ project_name }}_index",
     )
 
     client = VectorSearchClient(disable_notice=True)

@@ -19,8 +19,14 @@ resources:
               - "{{ '{{job.parameters.change_request}}' }}"
               - "--dry-run-flag"
               - "{{ '{{job.parameters.dry_run}}' }}"
-          libraries:
-            - whl: ../dist/*.whl
+          environment_key: default
+      # Serverless compute; the wheel built by `artifacts` in databricks.yml.
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "{% if python_version == '3.11' %}2{% else %}5{% endif %}"
+            dependencies:
+              - ../dist/*.whl
 {%- if headless_auth == "service_principal" %}
       run_as:
         service_principal_name: ${var.service_principal_id}

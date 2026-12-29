@@ -24,11 +24,15 @@ resources:
       environments:
         - environment_key: default
           spec:
-            client: "1"
+            environment_version: "{% if python_version == '3.11' %}2{% else %}5{% endif %}"
+            dependencies:
+              - ../dist/*.whl
 {% else %}
           new_cluster:
-            spark_version: 15.4.x-scala2.12
-            node_type_id: i3.xlarge
+            spark_version: {% if python_version == '3.11' %}15.4.x-scala2.12{% else %}17.3.x-scala2.13{% endif %}
+            node_type_id: i3.xlarge  # AWS; on Azure use Standard_DS3_v2
             num_workers: 1
             data_security_mode: SINGLE_USER
+          libraries:
+            - whl: ../dist/*.whl
 {% endif %}

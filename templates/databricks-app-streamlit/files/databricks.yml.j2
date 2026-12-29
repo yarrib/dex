@@ -1,12 +1,7 @@
 bundle:
   name: {{ project_name }}
 
-workspace:
-  host: ${var.workspace_url}
-
 variables:
-  workspace_url:
-    description: Databricks workspace URL
   catalog:
     default: dev
   schema:
@@ -19,7 +14,7 @@ variables:
 resources:
   apps:
     {{ project_name }}_app:
-      name: "${bundle.target}-{{ project_name }}"
+      name: "${bundle.target}-{{ project_name | replace('_', '-') }}"
       description: "{{ project_name | replace('_', ' ') | title }} — Streamlit app on Databricks"
       source_code_path: .
       config:
@@ -37,6 +32,10 @@ resources:
             value: ${var.warehouse_id}
           {% endif %}
 
+# Workspace address: the CLI uses your default profile or DATABRICKS_HOST. To pin a
+# target to a workspace, add this under it (variables are not allowed here):
+#   workspace:
+#     host: https://adb-1234567890123456.7.azuredatabricks.net
 targets:
   dev:
     default: true

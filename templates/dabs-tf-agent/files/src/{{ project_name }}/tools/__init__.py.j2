@@ -26,9 +26,9 @@ class ToolResult:
     error: str | None = None
 
     @classmethod
-    def ok(cls, data: Any = None) -> "ToolResult":
+    def ok(cls, data: Any = None) -> ToolResult:
         return cls(success=True, data=data)
 
     @classmethod
-    def fail(cls, error: str) -> "ToolResult":
+    def fail(cls, error: str) -> ToolResult:
         return cls(success=False, error=error)
