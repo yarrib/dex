@@ -11,11 +11,11 @@ export function Header({ user, currentStep }: Props) {
     <header className="border-b border-gray-800 bg-gray-950/80 backdrop-blur-lg sticky top-0 z-50">
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-dex-600 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-espal-600 flex items-center justify-center">
             <span className="text-sm font-bold text-white">d</span>
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-gray-100">dex scaffold</h1>
+            <h1 className="text-sm font-semibold text-gray-100">espal scaffold</h1>
             <p className="text-[10px] text-gray-500 leading-tight">Project setup assistant</p>
           </div>
         </div>

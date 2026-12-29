@@ -1,18 +1,18 @@
-# dex — Architecture
+# Espalier — Architecture
 
 ## 1. System Overview
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                   User / Org CLI                        │
-│  configured via dex.toml [passthrough] + templates/     │
+│  configured via espal.toml [passthrough] + templates/     │
 ├─────────────────────────────────────────────────────────┤
-│                    dex-cli (Rust)                        │
+│                    espal-cli (Rust)                        │
 │  clap        — argument parsing                         │
 │  dialoguer   — interactive prompts                       │
 │  console     — terminal output / styling                 │
 ├─────────────────────────────────────────────────────────┤
-│                    dex-core (Rust)                       │
+│                    espal-core (Rust)                       │
 │  config     — TOML parsing, schema validation           │
 │  template   — engine (minijinja), registry, variables   │
 │  scaffold   — directory creation, file rendering        │
@@ -28,7 +28,7 @@ Data flows **upward** for results and errors (core → CLI → user).
 ## 2. Repository Layout
 
 ```
-dex/
+espal/
 ├── Cargo.toml                     # workspace root
 ├── Cargo.lock
 ├── CLAUDE.md                      # development rules
@@ -40,7 +40,7 @@ dex/
 │   └── ARCHITECTURE.md            # this file
 │
 ├── crates/
-│   ├── dex-core/                  # Rust library — all business logic
+│   ├── espal-core/                  # Rust library — all business logic
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── lib.rs             # public API surface
@@ -54,7 +54,7 @@ dex/
 │   │       │   └── variables.rs   # variable specs, defaults, validation
 │   │       └── scaffold.rs        # orchestrates template → directory
 │   │
-│   └── dex-cli/                   # Binary crate — CLI, prompts, output
+│   └── espal-cli/                   # Binary crate — CLI, prompts, output
 │       ├── Cargo.toml
 │       └── src/
 │           ├── main.rs            # entry point, command dispatch
@@ -75,7 +75,7 @@ dex/
 
 ## 3. Crate Responsibilities
 
-### 3.1. dex-core
+### 3.1. espal-core
 
 The library crate. **All business logic. No UI. No terminal output.**
 
@@ -111,24 +111,24 @@ pub fn scaffold(
 pub fn render_string(template_str: &str, context: &Context) -> Result<String>;
 ```
 
-### 3.2. dex-cli
+### 3.2. espal-cli
 
 The binary crate. **All user interaction lives here.**
 
 Handles argument parsing (clap), interactive prompts (dialoguer), terminal styling
 (console), progress indicators (indicatif), and error display. Delegates all business
-logic to dex-core.
+logic to espal-core.
 
 **Dependencies:**
 - `clap` (with derive macros) — argument parsing
 - `dialoguer` — interactive prompts
 - `console` — terminal styling
 - `indicatif` — progress spinners
-- `dex-core` (workspace dependency)
+- `espal-core` (workspace dependency)
 
 ## 4. Key Abstractions
 
-### 4.1. Rust (dex-core)
+### 4.1. Rust (espal-core)
 
 ```rust
 /// Where templates come from
@@ -144,7 +144,7 @@ pub struct TemplateMeta {
     pub name: String,
     pub description: String,
     pub version: String,
-    pub min_dex_version: Option<String>,
+    pub min_espal_version: Option<String>,
 }
 
 /// A fully-loaded template ready for rendering
@@ -186,7 +186,7 @@ pub struct ScaffoldResult {
     pub directories_created: Vec<PathBuf>,
 }
 
-/// Project config from dex.toml
+/// Project config from espal.toml
 pub struct ProjectConfig {
     pub project: ProjectMeta,
     pub tasks: HashMap<String, TaskSpec>,
@@ -196,56 +196,56 @@ pub struct ProjectConfig {
 
 ## 5. Data Flow
 
-### 5.1. `dex init` Flow
+### 5.1. `espal init` Flow
 
 ```
-User runs: dex init --template default
+User runs: espal init --template default
                 │
                 ▼
-    ┌── dex-cli (clap) ─────────┐
+    ┌── espal-cli (clap) ─────────┐
     │  parse args                │
     │  resolve template name     │
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-core ───────────────┐
+    ┌── espal-core ───────────────┐
     │  load_template()           │
     │  → Template + VariableSpec │
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-cli (dialoguer) ────┐
+    ┌── espal-cli (dialoguer) ────┐
     │  for each variable:        │
     │    prompt user             │
     │  collect variables HashMap │
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-core ───────────────┐
+    ┌── espal-core ───────────────┐
     │  scaffold(                 │
     │    template, dir, vars)    │
     │  → ScaffoldResult          │
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-cli (console) ──────┐
+    ┌── espal-cli (console) ──────┐
     │  display result            │
     └────────────────────────────┘
 ```
 
-### 5.2. `dex agent-env init` Flow
+### 5.2. `espal agent-env init` Flow
 
 ```
-User runs: dex agent-env init
+User runs: espal agent-env init
                 │
                 ▼
-    ┌── dex-cli (clap) ─────────┐
+    ┌── espal-cli (clap) ─────────┐
     │  parse args                │
     │  resolve project dir       │
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-core ───────────────┐
+    ┌── espal-core ───────────────┐
     │  AgentEnvManifest          │
     │    ::from_path()           │
     │    ::validate()             │
@@ -253,7 +253,7 @@ User runs: dex agent-env init
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-core ───────────────┐
+    ┌── espal-core ───────────────┐
     │  plan_agent_env_init(      │
     │    manifest, project_dir)  │
     │  → AgentEnvPlan             │
@@ -264,7 +264,7 @@ User runs: dex agent-env init
     └────────┬───────────────────┘
              │
              ▼
-    ┌── dex-cli (console) ──────┐
+    ┌── espal-cli (console) ──────┐
     │  --dry-run: print plan,    │
     │    write nothing            │
     │  else: apply_agent_env_    │
@@ -275,11 +275,11 @@ User runs: dex agent-env init
 ### 5.3. Pass-through Flow
 
 ```
-User runs: dex db clusters list --output json
+User runs: espal db clusters list --output json
                 │
                 ▼
-    ┌── dex-cli ────────────────────────┐
-    │  load dex.toml                     │
+    ┌── espal-cli ────────────────────────┐
+    │  load espal.toml                     │
     │  resolve passthrough "db"          │
     │  std::process::Command::new(       │
     │    "databricks")                   │
@@ -289,17 +289,17 @@ User runs: dex db clusters list --output json
     └────────────────────────────────────┘
 ```
 
-Pass-throughs never touch dex-core. They are pure subprocess delegation.
+Pass-throughs never touch espal-core. They are pure subprocess delegation.
 
 ## 6. Error Handling
 
-### 6.1. dex-core
+### 6.1. espal-core
 
 All errors use `thiserror` with structured variants:
 
 ```rust
 #[derive(Debug, thiserror::Error)]
-pub enum DexError {
+pub enum EspalError {
     #[error("config error: {0}")]
     Config(#[from] ConfigError),
 
@@ -319,12 +319,12 @@ pub enum DexError {
 
 No `unwrap()` or `expect()` in library code. Errors propagate with `?`.
 
-### 6.2. dex-cli
+### 6.2. espal-cli
 
 The CLI catches errors and renders them with formatting:
 
 ```rust
-fn run() -> Result<(), DexError> {
+fn run() -> Result<(), EspalError> {
     let args = Cli::parse();
     match args.command {
         Command::Init(opts) => commands::init::run(opts)?,
@@ -343,7 +343,7 @@ fn main() {
 
 ## 7. Testing Strategy
 
-### 7.1. dex-core
+### 7.1. espal-core
 
 - **Unit tests** in each module (`#[cfg(test)] mod tests`)
   - Config parsing: valid/invalid TOML, edge cases
@@ -351,11 +351,11 @@ fn main() {
   - Rendering: variable substitution, conditionals, loops
   - Scaffold: file creation, path interpolation, conditional inclusion
 
-- **Integration tests** (`crates/dex-core/tests/`)
+- **Integration tests** (`crates/espal-core/tests/`)
   - End-to-end scaffold: template directory → rendered output
   - Snapshot tests using `insta` crate: assert rendered output matches expected
 
-### 7.2. dex-cli
+### 7.2. espal-cli
 
 - **Integration tests**: invoke CLI via `assert_cmd` or similar
 - **Snapshot tests**: compare scaffolded output against expected directories

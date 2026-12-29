@@ -3,12 +3,12 @@
 # uv sync, ruff check, ruff format --check, pytest (all offline — no API keys).
 #
 # Usage: scripts/check-agent-templates.sh [template ...]
-#   DEX=path/to/dex    binary to use (default: target/debug/dex)
+#   ESPAL=path/to/espal    binary to use (default: target/debug/espal)
 #   KEEP=1             keep the scaffolded projects for inspection
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
-dex="${DEX:-$repo_root/target/debug/dex}"
+espal="${ESPAL:-$repo_root/target/debug/espal}"
 templates=("$@")
 if [ ${#templates[@]} -eq 0 ]; then
   templates=(agent-anthropic agent-openai agent-baml agent-pydantic-ai agent-dbos)
@@ -51,7 +51,7 @@ for template in "${templates[@]}"; do
     } > "$work/$name.toml"
     echo "==> $template ($variant)"
     if ! (
-      "$dex" init --template "$template" --dir "$dir" --no-prompt --standards "$work/$name.toml" >/dev/null &&
+      "$espal" init --template "$template" --dir "$dir" --no-prompt --standards "$work/$name.toml" >/dev/null &&
       cd "$dir" &&
       uv sync --quiet &&
       { [ ! -d baml_src ] || uv run --quiet baml-cli generate >/dev/null; } &&

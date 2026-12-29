@@ -6,7 +6,7 @@ A Next.js app deployed on [Databricks Apps](https://docs.databricks.com/en/dev-t
 
 ```bash
 npm install
-dex run dev     # starts Next.js dev server at http://localhost:3000
+espal run dev     # starts Next.js dev server at http://localhost:3000
 ```
 
 ## Deploy to Databricks
@@ -14,10 +14,10 @@ dex run dev     # starts Next.js dev server at http://localhost:3000
 Set your workspace URL in `databricks.yml`, then:
 
 ```bash
-dex run deploy  # builds the app, then: databricks bundle deploy
+espal run deploy  # builds the app, then: databricks bundle deploy
 ```
 
-`dex run deploy` depends on `dex run build` — it builds the app locally first,
+`espal run deploy` depends on `espal run build` — it builds the app locally first,
 then uploads the pre-built output (`.next/`) as part of the bundle.
 The Databricks App just runs `next start -p 8080` against the pre-built files.
 
@@ -29,7 +29,7 @@ src/
     layout.tsx   Root layout
     page.tsx     Home page — edit this
 databricks.yml   Databricks Asset Bundle config
-dex.toml         dex project config and tasks
+espal.toml         espal project config and tasks
 package.json     npm dependencies and scripts
 next.config.ts   Next.js config
 ```

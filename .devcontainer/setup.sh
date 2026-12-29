@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# .devcontainer/setup.sh — post-create setup for the dex devcontainer.
+# .devcontainer/setup.sh — post-create setup for the espal devcontainer.
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
@@ -16,8 +16,8 @@ uv sync
 echo "==> Building Rust extension (maturin develop)"
 uv run maturin develop
 
-echo "==> dex dev environment ready"
+echo "==> espal dev environment ready"
 echo ""
 
-# ai-dev-kit skill setup — runs last so it can use dex itself
+# ai-dev-kit skill setup — runs last so it can use espal itself
 bash "${REPO_ROOT}/scripts/setup_dev_kit.sh"

@@ -8,8 +8,8 @@ databricks bundle deploy
 databricks bundle deploy --target staging
 databricks bundle deploy --target production
 
-# Deploy with dex pass-through (if configured)
-dex db bundle deploy --target staging
+# Deploy with espal pass-through (if configured)
+espal db bundle deploy --target staging
 ```
 
 Before deploying:

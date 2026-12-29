@@ -2,7 +2,7 @@
 name = "agent-pydantic-ai"
 description = "AI agent — Pydantic AI (any provider, typed outputs), MLflow tracing, Databricks Asset Bundle deployment"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "project_name"
@@ -149,6 +149,6 @@ Open the project in your AI coding assistant (Claude Code, Cursor, Copilot,
 or any MCP client) and read AGENTS.md to get oriented.
 
 If `.mcp.json` doesn't load in a GUI-launched client (e.g. Claude Desktop),
-the `dex` binary may not be on your PATH — edit `.mcp.json` to use the
-absolute path: $(which dex).
+the `espal` binary may not be on your PATH — edit `.mcp.json` to use the
+absolute path: $(which espal).
 """

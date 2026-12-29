@@ -1,8 +1,8 @@
 [trait]
 name = "ci-github"
-description = "Add GitHub Actions CI workflow to an existing dex project"
+description = "Add GitHub Actions CI workflow to an existing espal project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "default_branch"

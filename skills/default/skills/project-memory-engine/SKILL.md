@@ -11,17 +11,17 @@ write it to `.context/wiki/`: one Markdown node per significant commit, plus an
 Obsidian / Logseq / VS Code (Foam) and gives a fresh agent the project's
 accumulated design judgment the moment it opens the repo.
 
-dex provides a **deterministic Rust engine** for this — `dex context sync`.
+Espalier provides a **deterministic Rust engine** for this — `espal context sync`.
 Prefer it; your job is to run it, then add the semantic judgment heuristics
 can't make.
 
 ## Preferred path — run the engine
 
 ```bash
-dex context sync             # incremental: only new commits get nodes
-dex context sync --rebuild   # full regeneration
-dex context sync --limit 200 # cap history on a first run of a large repo
-dex context sync --all       # include release/CI/bump churn (off by default)
+espal context sync             # incremental: only new commits get nodes
+espal context sync --rebuild   # full regeneration
+espal context sync --limit 200 # cap history on a first run of a large repo
+espal context sync --all       # include release/CI/bump churn (off by default)
 ```
 
 By default the engine keeps **code changes and major decisions only**, dropping
@@ -40,8 +40,8 @@ This produces, under `.context/`:
 Edges use Obsidian `[[wikilinks]]`: `influenced-by`, `modified-by`,
 `implemented-in`, `co-occurrence`, plus `resolved-by` for issue/PR references.
 
-If `dex` is not on PATH, install it (`cargo install --path crates/dex-cli` in
-the dex repo, or download a release binary) before running.
+If `espal` is not on PATH, install it (`cargo install --path crates/espal-cli` in
+the Espalier repo, or download a release binary) before running.
 
 ## Then — semantic enrichment (your value-add)
 

@@ -87,8 +87,8 @@ by `ai_tools` at scaffold time:
 Re-install or add a target:
 
 ```bash
-dex skills sync
-dex skills init --yes --packs default,agent-dev,databricks --targets cursor
+espal skills sync
+espal skills init --yes --packs default,agent-dev,databricks --targets cursor
 ```
 
 ### Slash commands
@@ -101,8 +101,8 @@ dex skills init --yes --packs default,agent-dev,databricks --targets cursor
 | `/deploy-bundle` | Deploy the DAB to Databricks. |
 | `/run-job` | Run the agent job on Databricks. |
 
-Pass-throughs (from `dex.toml`): `dex tf plan`, `dex db bundle deploy`,
-{% if git_host == "github" %}`dex gh pr list`{% else %}`dex az repos pr list`{% endif %}.
+Pass-throughs (from `espal.toml`): `espal tf plan`, `espal db bundle deploy`,
+{% if git_host == "github" %}`espal gh pr list`{% else %}`espal az repos pr list`{% endif %}.
 
 ## Codex / non-MCP agentic tools
 

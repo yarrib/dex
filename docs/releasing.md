@@ -47,7 +47,7 @@ CI runs `make check-version`, which fails if the version is behind the latest ta
 
 When the PR merges to `main`, `.github/workflows/tag-on-merge.yml`:
 
-1. Reads the version from `crates/dex-cli/Cargo.toml`
+1. Reads the version from `crates/espal-cli/Cargo.toml`
 2. If no `vX.Y.Z` tag exists yet, pushes the tag
 3. Dispatches the `Release` workflow
 

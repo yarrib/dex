@@ -1,8 +1,8 @@
-# dex — Project Specification
+# Espalier — Project Specification
 
 ## 1. Overview
 
-dex is an opinionated CLI framework for data project operations. It provides scaffolding,
+Espalier is an opinionated CLI framework for data project operations. It provides scaffolding,
 task running, and pass-through delegation — with an extensible architecture that lets
 teams configure their own org-specific tooling on top.
 
@@ -10,11 +10,11 @@ teams configure their own org-specific tooling on top.
 
 - **100% Rust, single binary.** No Python runtime. No runtime dependencies. Ships as a
   self-contained native binary.
-- **Opinionated defaults, escape hatches everywhere.** dex ships with strong opinions
+- **Opinionated defaults, escape hatches everywhere.** Espalier ships with strong opinions
   about project structure and workflows, but every opinion is overridable.
-- **Pass-through, not reimplementation.** dex wraps existing CLIs (databricks, az, aws)
+- **Pass-through, not reimplementation.** Espalier wraps existing CLIs (databricks, az, aws)
   rather than reimplementing their functionality. It adds ergonomics on top.
-- **Config-driven extensibility.** Teams extend dex through `dex.toml` (pass-through
+- **Config-driven extensibility.** Teams extend Espalier through `espal.toml` (pass-through
   commands) and custom template directories. No code required.
 
 ## 2. Target Users
@@ -25,38 +25,38 @@ teams configure their own org-specific tooling on top.
 
 ## 3. Distribution
 
-dex is distributed as a pre-built native binary.
+Espalier is distributed as a pre-built native binary.
 
 ```bash
 # Install via script (Linux/macOS)
 curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
 
 # Or build from source
-cargo install --path crates/dex-cli
+cargo install --path crates/espal-cli
 ```
 
-Teams extend dex by:
-- Adding a custom `dex.toml` with pass-through commands
+Teams extend Espalier by:
+- Adding a custom `espal.toml` with pass-through commands
 - Pointing to a custom templates directory
-- Optionally wrapping dex in their own binary with a custom name
+- Optionally wrapping Espalier in their own binary with a custom name
 
 ## 4. CLI Interface
 
 ### 4.1. Built-in Commands
 
 ```
-dex init [--template <name>] [--dir <path>] [--no-prompt]
+espal init [--template <name>] [--dir <path>] [--no-prompt]
          [--preset <profile>] [--presets-file <path>]
          [--standards <path>]
     Scaffold a new project from a template. Prompts for variables interactively
     unless --no-prompt is set (uses defaults). --preset loads a named profile
     from the presets file; --standards loads flat key-value pre-fills.
 
-dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+espal agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
               [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
     Scaffold a batteries-included AI agent project. Thin wrapper over
-    `dex init` that restricts the template to the `agent-*` family. The
+    `espal init` that restricts the template to the `agent-*` family. The
     generated project is coding-assistant agnostic: it includes AGENTS.md,
     .mcp.json, planner/reviewer stubs, and — via an on_success hook — skills
     installed into .claude/, .cursor/, .github/, and .ai-skills/.
@@ -65,45 +65,50 @@ dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|d
     pydantic-ai (baml is rejected). Default runtime is `standard`.
     --decisions sets the decision_backend variable (see 8.4.2).
 
-dex init --template agent-anthropic
-dex init --template agent-openai
-dex init --template agent-baml
-dex init --template agent-pydantic-ai
-dex init --template agent-dbos
-    Alternative entry point to the same agent templates. `dex agent new` is
-    the recommended UX; `dex init --template agent-*` is the equivalent
+espal init --template agent-anthropic
+espal init --template agent-openai
+espal init --template agent-baml
+espal init --template agent-pydantic-ai
+espal init --template agent-dbos
+    Alternative entry point to the same agent templates. `espal agent new` is
+    the recommended UX; `espal init --template agent-*` is the equivalent
     low-level form.
 
-dex mcp serve
+espal mcp serve
     Start the MCP server for AI agent integration.
     Tools: list_templates, get_template_variables, scaffold_project,
     scaffold_agent.
 
-dex mcp install [--client <name>...] [--all] [--dir <path>]
+espal mcp install [--client <name>...] [--all] [--dir <path>]
                 [--command <path>] [--dry-run]
-    Wire the dex MCP server into AI coding assistants by writing/merging the
+    Wire the espal MCP server into AI coding assistants by writing/merging the
     server entry into each client's config file (without disturbing other
     servers). Clients: claude-code, claude-desktop, cursor, vscode, codex,
     zed, antigravity. Omit --client/--all for an interactive picker.
 
-dex run <task> [-- <extra-args>]
-    Run a task defined in [tasks.*] in dex.toml. Respects depends_on ordering.
+espal run <task> [-- <extra-args>]
+    Run a task defined in [tasks.*] in espal.toml. Respects depends_on ordering.
     Extra args after -- are appended to the task command. Runs pre hooks before
     the task and post hooks after it succeeds. A failing pre hook aborts the task.
 
-dex update [--ref <ref>] [--dry-run] [--no-prompt] [--dir <path>]
+espal update [--ref <ref>] [--dry-run] [--no-prompt] [--dir <path>]
     Re-apply template changes to an already-generated project without clobbering
-    local edits. Renders the template at the recorded ref (from the baseline
-    cache) and at the target ref with the stored answers, then performs a
+    local edits. Renders the template at the recorded ref (from the committed
+    baseline) and at the target ref with the stored answers, then performs a
     per-file 3-way merge into the working tree (base = old render, ours = working
     tree, theirs = new render). Clean hunks apply automatically; conflicts are
     written with standard git conflict markers to resolve by hand (exit 0 — a
     conflict is a normal outcome). Files outside both renders are never touched,
     so unrelated local edits never conflict. --ref selects a target (default:
     latest for the source); --dry-run previews without writing. Requires the
-    `.dex/` state written at `dex init` time (see §5.5).
+    `.espal/` state written at `espal init` time (see §5.5).
 
-dex context sync [--dir <path>] [--rebuild] [--limit <n>] [--all]
+espal add update-agent [--dir <path>]
+    Add a scheduled GitHub Actions workflow plus a directive file. On each run
+    it updates the project from its template, or maintains the templates in a
+    template repo, and opens a pull request. See docs/usage/update-agent.md.
+
+espal context sync [--dir <path>] [--rebuild] [--limit <n>] [--all]
     Build/refresh the project-memory knowledge graph in .context/wiki/.
     Reads git history, classifies commits ([Decision]/[Evolution]/[Stability]/
     [Dependency]), stitches [[wikilink]] edges, and writes per-commit nodes +
@@ -115,14 +120,14 @@ dex context sync [--dir <path>] [--rebuild] [--limit <n>] [--all]
     (PRD/SPEC/ARCHITECTURE/SCOPE) are kept (they classify as [Decision]). Pass
     --all to include every commit.
 
-dex agent-env init [--dir <path>] [--dry-run]
+espal agent-env init [--dir <path>] [--dry-run]
     Generate a reproducible, non-interactive dev environment for coding agents
-    from dex.agent-env.toml: .devcontainer/devcontainer.json + Dockerfile,
+    from espal.agent-env.toml: .devcontainer/devcontainer.json + Dockerfile,
     an auth-bootstrap script, a verify script, and a CI workflow stub (see
     §10 for the manifest schema and generated structure). Idempotent — safe
     to re-run after editing the manifest; --dry-run previews without writing.
 
-dex context export [--dir <path>] [--out <dir>] [--summary <file>] [--all]
+espal context export [--dir <path>] [--out <dir>] [--summary <file>] [--all]
     Render the graph into mdBook-ready pages (default docs/wiki/), rewriting
     [[wikilinks]] to relative links and injecting a SUMMARY.md nav section.
     Also emits graph.md: an interactive, Obsidian-style force-directed graph
@@ -130,14 +135,14 @@ dex context export [--dir <path>] [--out <dir>] [--summary <file>] [--all]
     Applies the same [Dependency]-class filter as sync (--all to include all).
     Used by the docs-deploy workflow to publish the graph to GitHub Pages.
 
-dex add <component> [--dry-run]                              # future
+espal add <component> [--dry-run]                              # future
     Bolt a component onto an existing project.
 
-dex config [get|set|list]                                    # future
-    Manage dex configuration.
+espal config [get|set|list]                                    # future
+    Manage espal configuration.
 
-dex self update                                              # future
-    Update dex to the latest version.
+espal self update                                              # future
+    Update espal to the latest version.
 ```
 
 ### 4.2. Pass-through Commands
@@ -145,14 +150,14 @@ dex self update                                              # future
 Pass-throughs delegate to external CLIs, forwarding all arguments:
 
 ```
-dex db <args...>        →  databricks <args...>
-dex az <args...>        →  az <args...>
+espal db <args...>        →  databricks <args...>
+espal az <args...>        →  az <args...>
 ```
 
-Pass-throughs are configured in `dex.toml`:
+Pass-throughs are configured in `espal.toml`:
 
 ```toml
-# dex.toml
+# espal.toml
 [passthrough.db]
 command = "databricks"
 description = "Databricks CLI"
@@ -162,11 +167,11 @@ command = "az"
 description = "Azure CLI"
 ```
 
-Pass-throughs appear in `dex --help` and support `--help` forwarding.
+Pass-throughs appear in `espal --help` and support `--help` forwarding.
 
 ## 5. Configuration
 
-### 5.1. Project Config: `dex.toml`
+### 5.1. Project Config: `espal.toml`
 
 Lives at the project root. Defines project-level settings, tasks, and pass-throughs.
 
@@ -199,7 +204,7 @@ workspace_url = "https://staging.cloud.databricks.com"
 cluster_id = "9876-543210-fedcba"
 ```
 
-### 5.2. User Config: `~/.config/dex/config.toml`
+### 5.2. User Config: `~/.config/espal/config.toml`
 
 User-level defaults and preferences.
 
@@ -209,21 +214,21 @@ template = "dabs-package"
 
 [templates]
 # A local directory of templates (single path string).
-dir = "~/dex-templates"
+dir = "~/espal-templates"
 
-# And/or remote git repos that dex clones and keeps updated.
+# And/or remote git repos that espal clones and keeps updated.
 [[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "main"      # optional: branch, tag, or commit
 
 [ui]
 color = "auto"    # auto | always | never
 ```
 
-### 5.3. Presets: `~/.config/dex/presets.toml`
+### 5.3. Presets: `~/.config/espal/presets.toml`
 
-Named profiles of variable pre-fills. Select a profile with `dex init --preset <name>`;
+Named profiles of variable pre-fills. Select a profile with `espal init --preset <name>`;
 any matching template variables are filled in without prompting.
 
 ```toml
@@ -238,17 +243,17 @@ python_version = "3.11"
 ```
 
 ```bash
-dex init --template dabs-package --preset ml-project
+espal init --template dabs-package --preset ml-project
 ```
 
 **Pre-fill precedence (lowest → highest):**
 
 1. Template defaults (`template.toml`)
 2. Preset profile values (`--preset`)
-3. Standards values (`--standards` / `~/.config/dex/standards.toml`)
+3. Standards values (`--standards` / `~/.config/espal/standards.toml`)
 4. Interactive prompt answer
 
-### 5.4. Standards: `~/.config/dex/standards.toml`
+### 5.4. Standards: `~/.config/espal/standards.toml`
 
 Flat key-value file. Pre-fills template variables org-wide.
 
@@ -258,24 +263,23 @@ python_version = "3.12"
 ```
 
 ```bash
-dex init --template default --standards ./org-standards.toml
+espal init --template default --standards ./org-standards.toml
 ```
 
-### 5.5. Project State: `.dex/`
+### 5.5. Project State: `.espal/`
 
-`dex init` writes a dex-owned state folder (analogous to `.git/`) that lets
-`dex update` re-apply template changes later:
+`espal init` writes a espal-owned state folder (analogous to `.git/`) that lets
+`espal update` re-apply template changes later:
 
 ```
-.dex/
+.espal/
   manifest.toml        # template source, ref, answers, and update hooks
   history.toml         # append-only log of applied updates
-  .gitignore           # ignores cache/
-  cache/baseline.json  # the template rendered at the recorded ref (offline baseline)
+  baseline.json        # the template rendered at the recorded ref (merge base)
 ```
 
-`manifest.toml` and `history.toml` are meant to be committed; `cache/` is
-ignored. `manifest.toml` records the template `source` (embedded/directory/
+All of `.espal/` is meant to be committed, so `espal update` works from any clone.
+`manifest.toml` records the template `source` (embedded/directory/
 remote), the `ref` (a commit SHA for remote sources, the template version for
 embedded/directory sources), and the typed `[answers]` used at generation, so
 updates replay with the same answers and gate `[[files]]` conditions correctly.
@@ -289,7 +293,7 @@ source = "remote"
 location = "https://github.com/org/templates.git"
 ref = "9f3ab12…"
 version = "0.3.0"
-dex_version = "0.6.0"
+espal_version = "0.6.0"
 
 [answers]
 project_name = "user_events"
@@ -301,7 +305,7 @@ post_update = "uv sync"
 
 ## 6. Template System
 
-dex templates are rendered by minijinja (Jinja2 syntax) in Rust. Built-in templates
+espal templates are rendered by minijinja (Jinja2 syntax) in Rust. Built-in templates
 are embedded in the binary at compile time.
 
 ### 6.1. Template Structure
@@ -312,7 +316,7 @@ my-template/
   files/                     # template files (Jinja2 syntax)
     pyproject.toml.j2
     README.md.j2
-    dex.toml.j2
+    espal.toml.j2
     src/
       {{ project_name }}/
         __init__.py
@@ -328,7 +332,7 @@ my-template/
 name = "default"
 description = "Minimal Python project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "project_name"
@@ -364,19 +368,19 @@ Templates are resolved in order:
 
 1. **Embedded** — built-in templates compiled into the binary
 2. **User-configured** — `templates.dir` and `[[templates.remotes]]` in
-   `~/.config/dex/config.toml` (or in a project's `dex.toml`)
+   `~/.config/espal/config.toml` (or in a project's `espal.toml`)
 
 Later sources win on a name collision, so an org template can shadow a built-in.
 A project that wants to ship its own `templates/` directory opts in with
-`[templates] dir = "templates"` in its `dex.toml`; there is no automatic scan.
+`[templates] dir = "templates"` in its `espal.toml`; there is no automatic scan.
 
 ## 7. Extension Model
 
-dex is extensible via config and templates — no code required.
+Espalier is extensible via config and templates — no code required.
 
-### 7.1. Pass-through Commands via dex.toml
+### 7.1. Pass-through Commands via espal.toml
 
-Configure pass-throughs in any `dex.toml`:
+Configure pass-throughs in any `espal.toml`:
 
 ```toml
 [passthrough.db]
@@ -389,25 +393,25 @@ description = "Terraform"
 ```
 
 ```bash
-dex db clusters list
-dex tf plan
+espal db clusters list
+espal tf plan
 ```
 
 ### 7.2. Custom Templates
 
-Add custom templates to a directory and reference it in `~/.config/dex/config.toml`:
+Add custom templates to a directory and reference it in `~/.config/espal/config.toml`:
 
 ```toml
 [templates]
-dir = "~/acme-dex-templates"
+dir = "~/acme-espal-templates"
 ```
 
-Or have dex clone and update a git repo of templates:
+Or have Espalier clone and update a git repo of templates:
 
 ```toml
 [[templates.remotes]]
 name = "acme-templates"
-url  = "https://github.com/acme/acme-dex-templates.git"
+url  = "https://github.com/acme/acme-espal-templates.git"
 ref  = "main"
 ```
 
@@ -418,20 +422,20 @@ and the runnable [`examples/`](../examples/README.md).
 
 ### 8.1. Overview
 
-AI agent projects are scaffolded via `dex agent new` (or `dex init --template
+AI agent projects are scaffolded via `espal agent new` (or `espal init --template
 agent-*`). Choose the SDK that matches your provider. All agent templates share
 the same variable set (description, trigger, reads/writes, etc.) and produce a
 batteries-included, coding-assistant-agnostic skeleton integrated with
 Databricks Asset Bundles.
 
 ```
-dex agent new --sdk anthropic   # Anthropic SDK (claude-*)
-dex agent new --sdk openai      # OpenAI SDK (gpt-*)
-dex agent new --sdk baml        # BAML typed functions (any provider)
+espal agent new --sdk anthropic   # Anthropic SDK (claude-*)
+espal agent new --sdk openai      # OpenAI SDK (gpt-*)
+espal agent new --sdk baml        # BAML typed functions (any provider)
 ```
 
 Every scaffold includes a plan → act → review agent loop, a vendor-neutral
-`AGENTS.md` orientation doc, a `.mcp.json` that registers `dex mcp serve` for
+`AGENTS.md` orientation doc, a `.mcp.json` that registers `espal mcp serve` for
 any MCP client, and an `on_success` hook that installs the `default` and
 `agent-dev` skill packs into whichever assistants the user selected
 (`ai_tools` variable: claude, cursor, copilot, generic).
@@ -461,7 +465,7 @@ All agent templates prompt for the same variables:
 my-agent/
 ├── AGENTS.md               # canonical vendor-neutral orientation doc
 ├── CLAUDE.md               # 3-line pointer at AGENTS.md
-├── .mcp.json               # registers `dex mcp serve` (MCP standard)
+├── .mcp.json               # registers `espal mcp serve` (MCP standard)
 ├── baml_src/               # (agent-baml only) BAML function definitions
 ├── src/my_agent/
 │   ├── agent.py            # plan → act → review loop (MLflow-traced)
@@ -481,7 +485,7 @@ my-agent/
 └── pyproject.toml
 ```
 
-Plus assistant surfaces installed directly by `dex init` via the library
+Plus assistant surfaces installed directly by `espal init` via the library
 API (gated on the `ai_tools` multi-select variable):
 
 - `.claude/commands/*.md`, `.claude/agents/*.md`
@@ -524,7 +528,7 @@ choice variables.
 
 ### 8.4.2. Decision Layer (`decision_backend`)
 
-Opt-in on every agent template (`dex agent new --decisions jev|llm`). Adds
+Opt-in on every agent template (`espal agent new --decisions jev|llm`). Adds
 `src/<pkg>/decisions/`:
 
 - `questions.toml` — question sets of typed questions mirroring TypeSafe
@@ -555,7 +559,7 @@ plan→act→review chat agents above, the deployed workload here drafts and edi
 `terraform apply`.
 
 ```
-dex init --template dabs-tf-agent
+espal init --template dabs-tf-agent
 ```
 
 Key differences from the chat-agent templates:
@@ -598,23 +602,23 @@ my-tf-agent/
 └── tests/
 ```
 
-## 9. Skills System (`dex skills`)
+## 9. Skills System (`espal skills`)
 
 ### 9.1. Overview
 
-`dex skills` manages AI agent skill packs — collections of AI agent skills (slash
+`espal skills` manages AI agent skill packs — collections of AI agent skills (slash
 commands and agent personas) for tools like Claude Code, Cursor, and GitHub Copilot.
 
 Skills are plain markdown files (source-of-truth) installed into tool-specific
 locations. Packs are versioned and distributed via git repositories.
 
 ```
-dex skills init                 # interactive: pick packs + targets, install
-dex skills list                 # list available packs
-dex skills list --verbose       # show individual skills within each pack
-dex skills add <url>            # register a remote skill pack repository
-dex skills sync                 # re-install per dex.toml [skills] config
-dex skills sync --update        # fetch latest from remotes first
+espal skills init                 # interactive: pick packs + targets, install
+espal skills list                 # list available packs
+espal skills list --verbose       # show individual skills within each pack
+espal skills add <url>            # register a remote skill pack repository
+espal skills sync                 # re-install per espal.toml [skills] config
+espal skills sync --update        # fetch latest from remotes first
 ```
 
 ### 9.2. Skill Pack Format
@@ -635,7 +639,7 @@ Manifest format (`skills.toml`):
 ```toml
 [pack]
 name        = "my-pack"
-description = "Description shown in dex skills list"
+description = "Description shown in espal skills list"
 version     = "1.0.0"
 
 [[skills]]
@@ -658,7 +662,7 @@ Skills are installed into tool-specific directories:
 
 ### 9.4. Configuration
 
-User config (`~/.config/dex/config.toml`):
+User config (`~/.config/espal/config.toml`):
 
 ```toml
 [skills]
@@ -666,11 +670,11 @@ dir = "~/my-org-skills"          # local pack directory
 
 [[skills.remotes]]
 name = "my-org"
-url  = "https://github.com/my-org/dex-skills.git"
+url  = "https://github.com/my-org/espal-skills.git"
 ref  = "main"
 ```
 
-Project config (`dex.toml`):
+Project config (`espal.toml`):
 
 ```toml
 [skills]
@@ -682,12 +686,12 @@ Template integration (`template.toml`):
 
 ```toml
 [skills]
-packs = ["my-org"]   # suggested packs — shown as hint after dex init
+packs = ["my-org"]   # suggested packs — shown as hint after espal init
 ```
 
 ### 9.5. Built-in Packs
 
-dex ships two built-in skill packs embedded in the binary:
+Espalier ships two built-in skill packs embedded in the binary:
 
 **`default`** — General-purpose development skills:
 - Commands: `build`, `test`, `lint`, `review-pr`, `commit`
@@ -710,32 +714,32 @@ Organizations distribute skill packs via git repos:
 
 ```bash
 # Register a remote pack
-dex skills add https://github.com/my-org/dex-skills.git --name my-org
+espal skills add https://github.com/my-org/espal-skills.git --name my-org
 
 # Install interactively
-dex skills init
+espal skills init
 
-# Reproducible install via dex.toml
-dex skills sync
+# Reproducible install via espal.toml
+espal skills sync
 ```
 
-## 10. Agent Environments (`dex agent-env`)
+## 10. Agent Environments (`espal agent-env`)
 
 ### 10.1. Overview
 
-`dex agent-env` lets a project declare — in one manifest, `dex.agent-env.toml`
+`espal agent-env` lets a project declare — in one manifest, `espal.agent-env.toml`
 at the project root — everything a coding agent needs for a reproducible,
 non-interactive dev environment: a devcontainer, credential bootstrap, and a
 verify step. It composes with (doesn't replace) `databricks.yml`.
 
 ```
-dex agent-env init [--dir <path>] [--dry-run]
+espal agent-env init [--dir <path>] [--dry-run]
 ```
 
 `init` is idempotent: it regenerates every file from the manifest on each run
 (never patches by hand) and reports each as created, updated, or unchanged.
 
-### 10.2. Manifest Fields (`dex.agent-env.toml`)
+### 10.2. Manifest Fields (`espal.agent-env.toml`)
 
 | Section | Field | Required | Description |
 |---|---|---|---|
@@ -756,7 +760,7 @@ dex agent-env init [--dir <path>] [--dry-run]
 
 ```
 my-project/
-├── dex.agent-env.toml           # manifest (hand-authored)
+├── espal.agent-env.toml           # manifest (hand-authored)
 ├── .devcontainer/
 │   ├── devcontainer.json        # pinned image, repo clones, env forwarding
 │   ├── Dockerfile                # base image + apt packages
@@ -807,7 +811,7 @@ schedule = "nightly"
 ```
 
 ```bash
-dex agent-env init
+espal agent-env init
 ```
 
 ### 10.5. Security Note
@@ -815,29 +819,29 @@ dex agent-env init
 Scope the service principal to a sandbox catalog/schema (`[auth.scope]`), not
 the full workspace — least privilege. `DATABRICKS_CLIENT_ID`/`DATABRICKS_CLIENT_SECRET`
 (or whatever env var names the manifest configures) must be provided by the
-environment (devcontainer `remoteEnv`/host env, or CI secrets); dex never
+environment (devcontainer `remoteEnv`/host env, or CI secrets); Espalier never
 writes secret values into generated files. See
 [docs/usage/agent-env.md](usage/agent-env.md) for the full guide, including
 the trust boundary around `verify.steps[].run` (executed as raw shell, same
-as `dex.toml`'s `[tasks]`).
+as `espal.toml`'s `[tasks]`).
 
 ## 11. v0.1 Scope
 
-**Ship: `dex init` with built-in templates.**
+**Ship: `espal init` with built-in templates.**
 
 ### What's In
 
-- `dex init` command with interactive prompts
+- `espal init` command with interactive prompts
 - Built-in templates for Databricks projects
 - Template rendering via minijinja (Jinja2 syntax)
 - `template.toml` manifest format with variable declarations
 - Terminal output (colors, spinners, styled prompts via console/dialoguer)
-- `dex.toml` project config
+- `espal.toml` project config
 - Native binary installable from GitHub Releases
-- Pass-through commands via `dex.toml`
+- Pass-through commands via `espal.toml`
 
 ### What's Out (Future)
 
-- `dex add`, `dex switch`, `dex deploy`
+- `espal add`, `espal switch`, `espal deploy`
 - Hooks
-- `dex self update`
+- `espal self update`

@@ -1,11 +1,11 @@
 # Installation
 
-dex is distributed as a pre-built native binary on [GitHub Releases](https://github.com/yarrib/dex/releases).
+Espalier is distributed as a pre-built native binary on [GitHub Releases](https://github.com/yarrib/dex/releases).
 No Python, no runtime, no toolchain required to run it.
 
 ## Install script (recommended)
 
-The fastest way to install dex is with the installer script, which downloads the right binary for your platform:
+The fastest way to install Espalier is with the installer script, which downloads the right binary for your platform:
 
 ```bash
 curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
@@ -18,10 +18,10 @@ The script will:
 3. Download the correct binary
 4. Place it in `~/.local/bin` (or the platform default)
 
-After install, `dex` is available globally:
+After install, `espal` is available globally:
 
 ```bash
-dex --help
+espal --help
 ```
 
 > **Note:** The install script supports Linux and macOS. For Windows, use the manual install path below.
@@ -33,17 +33,17 @@ dex --help
 
 | Platform | Filename |
 |---|---|
-| Linux x86\_64 | `dex-linux-x86_64` |
-| Linux aarch64 | `dex-linux-aarch64` |
-| macOS Apple Silicon | `dex-macos-aarch64` |
-| macOS Intel | `dex-macos-x86_64` |
-| Windows x86\_64 | `dex-windows-x86_64.exe` |
+| Linux x86\_64 | `espal-linux-x86_64` |
+| Linux aarch64 | `espal-linux-aarch64` |
+| macOS Apple Silicon | `espal-macos-aarch64` |
+| macOS Intel | `espal-macos-x86_64` |
+| Windows x86\_64 | `espal-windows-x86_64.exe` |
 
 3. Make it executable and move it onto your `PATH`:
 
 ```bash
-chmod +x dex-linux-x86_64
-mv dex-linux-x86_64 ~/.local/bin/dex
+chmod +x espal-linux-x86_64
+mv espal-linux-x86_64 ~/.local/bin/espal
 ```
 
 ## Upgrade
@@ -61,7 +61,7 @@ Or download the new binary manually from [GitHub Releases](https://github.com/ya
 Remove the binary from wherever you placed it:
 
 ```bash
-rm ~/.local/bin/dex
+rm ~/.local/bin/espal
 ```
 
 ## Build from source
@@ -72,17 +72,36 @@ Requires [Rust](https://rustup.rs/) (stable).
 git clone https://github.com/yarrib/dex
 cd dex
 cargo build --release
-# Binary at: target/release/dex
+# Binary at: target/release/espal
 ```
 
 Install directly:
 
 ```bash
-cargo install --path crates/dex-cli
+cargo install --path crates/espal-cli
 ```
 
 ## Requirements
 
-No runtime dependencies. The `dex` binary is fully self-contained.
+No runtime dependencies. The `espal` binary is fully self-contained.
 
 For building from source: Rust stable toolchain (`rustup update stable`).
+
+## Upgrading from dex
+
+Espalier was called `dex` up to v0.8.0. Install `espal` as above, then remove the
+old binary (`rm ~/.local/bin/dex`).
+
+What keeps working without changes:
+
+| Old name | What happens |
+|---|---|
+| `dex.toml`, `dex.agent-env.toml` | Used if the `espal` version doesn't exist. `espal update` renames `dex.toml` when the template has. |
+| `.dex/` | Used in place. |
+| `~/.config/dex/` | Each file is used until you create the same file in `~/.config/espal/`. |
+| `min_dex_version` in templates and traits | Read as `min_espal_version`. |
+
+What you need to change:
+
+- **Scripts and CI** that call `dex`, or download a `dex-<platform>` release binary.
+- **Editor MCP config:** run `espal mcp install`, then delete the old `dex` server entry.

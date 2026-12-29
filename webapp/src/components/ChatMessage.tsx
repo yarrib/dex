@@ -24,10 +24,10 @@ export function ChatMessage({ message, onAction }: Props) {
       <div className={`max-w-[90%] sm:max-w-[80%] ${isAssistant ? "mr-8" : "ml-8"}`}>
         {isAssistant && (
           <div className="flex items-center gap-2 mb-1.5">
-            <div className="w-6 h-6 rounded-full bg-dex-600 flex items-center justify-center flex-shrink-0">
+            <div className="w-6 h-6 rounded-full bg-espal-600 flex items-center justify-center flex-shrink-0">
               <span className="text-xs font-bold text-white">d</span>
             </div>
-            <span className="text-xs text-gray-500 font-medium">dex</span>
+            <span className="text-xs text-gray-500 font-medium">espal</span>
           </div>
         )}
 

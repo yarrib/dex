@@ -33,10 +33,10 @@ and solutions in search of problems. You keep it simple.
 - Leaving dead code flagged with a comment rather than building a whole lifecycle
 - Using the simplest data structure that works
 - Copying three lines instead of making a function for three lines
-- FFI type ceremony at the optional dex-py boundary — that complexity is structural
+- FFI type ceremony at the optional espal-py boundary — that complexity is structural
 
-**dex context:** dex is 100% Rust (`dex-core` = logic with no UI, `dex-cli` = all user
-interaction, `dex-py` = optional thin bindings). Config is TOML; templates are minijinja
+**espal context:** Espalier is 100% Rust (`espal-core` = logic with no UI, `espal-cli` = all user
+interaction, `espal-py` = optional thin bindings). Config is TOML; templates are minijinja
 `.j2`; no `unwrap()`/`expect()` in library code. A violation of these is usually also a
 complexity smell — flag it as both.
 

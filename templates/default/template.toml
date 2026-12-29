@@ -2,7 +2,7 @@
 name = "default"
 description = "Opinionated Databricks ML project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [variables]
 project_name = { prompt = "Project name", required = true, validate = "^[a-z][a-z0-9_-]*$", order = 1 }

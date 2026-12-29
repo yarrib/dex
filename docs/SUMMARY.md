@@ -7,12 +7,13 @@
 # Usage
 
 - [Overview](usage/index.md)
-- [dex init](usage/init.md)
-- [dex update](usage/update.md)
+- [espal init](usage/init.md)
+- [espal update](usage/update.md)
+- [Scheduled updates](usage/update-agent.md)
 - [Templates](usage/templates.md)
-- [dex agent new](usage/agent.md)
-- [dex agent-env init](usage/agent-env.md)
-- [dex mcp serve](usage/mcp.md)
+- [espal agent new](usage/agent.md)
+- [espal agent-env init](usage/agent-env.md)
+- [espal mcp serve](usage/mcp.md)
 
 # Templates
 
@@ -23,8 +24,8 @@
 
 # Reference
 
-- [Why dex?](why-dex.md)
-- [Extending dex](extending.md)
+- [Why Espalier?](why-espal.md)
+- [Extending Espalier](extending.md)
 - [Contributing](contributing.md)
 - [Releasing](releasing.md)
 - [Changelog](changelog.md)

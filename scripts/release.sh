@@ -32,7 +32,7 @@ new="$(bash scripts/bump-version.sh "$kind")"
 branch="chore/release-v${new}"
 
 git checkout -b "$branch"
-git add crates/dex-core/Cargo.toml crates/dex-cli/Cargo.toml Cargo.lock
+git add crates/espal-core/Cargo.toml crates/espal-cli/Cargo.toml Cargo.lock
 git commit -m "chore: bump version to v${new}"
 git push -u origin "$branch"
 

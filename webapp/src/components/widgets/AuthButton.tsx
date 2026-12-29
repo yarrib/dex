@@ -109,8 +109,8 @@ export function AuthButton({ onAction }: Props) {
         {/* The verification code — big and tappable */}
         <button
           onClick={copyCode}
-          className="inline-flex items-center gap-2 bg-gray-800 border-2 border-dex-500/50
-                     rounded-xl px-6 py-3 hover:border-dex-400 transition-colors group"
+          className="inline-flex items-center gap-2 bg-gray-800 border-2 border-espal-500/50
+                     rounded-xl px-6 py-3 hover:border-espal-400 transition-colors group"
         >
           <span className="text-2xl font-mono font-bold tracking-widest text-white">
             {deviceInfo?.userCode}
@@ -145,7 +145,7 @@ export function AuthButton({ onAction }: Props) {
       </a>
 
       <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
-        <div className="w-3 h-3 border-2 border-dex-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-3 h-3 border-2 border-espal-500 border-t-transparent rounded-full animate-spin" />
         Waiting for authorization...
       </div>
     </div>

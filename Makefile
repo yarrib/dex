@@ -95,10 +95,10 @@ tag-release: _bump-guard
 	$(eval VER := $(shell bash scripts/bump-version.sh))
 	@git branch --show-current | grep -q '^main$$' || (echo "error: must be on main branch"; exit 1)
 	@if command -v git-cliff >/dev/null 2>&1; then \
-		printf 'Release v$(VER)\n\n' > /tmp/dex-tag-msg.md; \
-		git-cliff --unreleased --tag v$(VER) --strip header >> /tmp/dex-tag-msg.md; \
-		git tag -a -F /tmp/dex-tag-msg.md v$(VER); \
-		rm -f /tmp/dex-tag-msg.md; \
+		printf 'Release v$(VER)\n\n' > /tmp/espal-tag-msg.md; \
+		git-cliff --unreleased --tag v$(VER) --strip header >> /tmp/espal-tag-msg.md; \
+		git tag -a -F /tmp/espal-tag-msg.md v$(VER); \
+		rm -f /tmp/espal-tag-msg.md; \
 	else \
 		echo "warn: git-cliff not installed — creating lightweight tag (CI will promote)"; \
 		git tag v$(VER); \

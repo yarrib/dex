@@ -8,10 +8,10 @@
 ## 1. Purpose
 
 This document analyzes three reference points in the scaffolding tool space —
-**Cookiecutter**, **Baker**, and **create-react-app** — to identify what dex should
+**Cookiecutter**, **Baker**, and **create-react-app** — to identify what Espalier should
 borrow, what it should avoid, and where it has genuine opportunities to differentiate.
-All proposals are constrained to dex's architectural guardrails: 100% Rust, single
-binary, no Python runtime, TOML config, dex-core/dex-cli layering.
+All proposals are constrained to Espalier's architectural guardrails: 100% Rust, single
+binary, no Python runtime, TOML config, espal-core/espal-cli layering.
 
 ---
 
@@ -76,7 +76,7 @@ Baker-style tools in Rust generally follow the same pattern.
 **Variable system:**
 - Stronger typing than cookiecutter: bool, string, choice are first-class
 - `--define` flag for non-interactive use
-- `favorites.toml` for pre-configured values (analogous to dex presets)
+- `favorites.toml` for pre-configured values (analogous to Espalier presets)
 - Template variable names are validated against a regex
 
 **Template discovery:**
@@ -145,9 +145,9 @@ Vite, Next.js). One of the most influential scaffolding tools ever built — pea
 
 ## 3. Synthesis
 
-### 3.1 Table Stakes (all three do this, dex must too)
+### 3.1 Table Stakes (all three do this, Espalier must too)
 
-| Feature | Cookiecutter | Baker | CRA | dex today |
+| Feature | Cookiecutter | Baker | CRA | Espalier today |
 |---------|-------------|-------|-----|-----------|
 | Jinja2 templating in file contents | ✅ | ✅ | — | ✅ |
 | Template variable prompts | ✅ | ✅ | — | ✅ |
@@ -157,7 +157,7 @@ Vite, Next.js). One of the most influential scaffolding tools ever built — pea
 | Path interpolation (vars in filenames) | ✅ | ✅ | — | ✅ |
 | Native bool/choice variable types | ❌ | ✅ | — | ✅ |
 
-dex already meets or exceeds table stakes. Nothing to borrow here.
+Espalier already meets or exceeds table stakes. Nothing to borrow here.
 
 ### 3.2 Where Each Tool Excels Uniquely
 
@@ -173,24 +173,24 @@ know which version of the template was used.
 
 **CRA: Zero-config + post-scaffold activation**
 Running `npm install` automatically so the project is immediately runnable was
-the single highest-leverage UX decision CRA made. dex's equivalent: running
+the single highest-leverage UX decision CRA made. Espalier's equivalent: running
 `uv sync` (or `pip install -e .`) after scaffold so the environment is ready.
 
-### 3.3 Where All Three Fall Short (dex's opportunity)
+### 3.3 Where All Three Fall Short (Espalier's opportunity)
 
-| Gap | Current tools | dex's opportunity |
+| Gap | Current tools | Espalier's opportunity |
 |-----|--------------|-------------------|
 | Org-level governance | None | Standards + presets (already shipped) |
 | Conditional file inclusion in manifest | None natively | `[[files]] condition =` (already shipped) |
 | Domain-specific defaults | Generic | Databricks/ML-specific templates + defaults (already shipped) |
-| AI-augmented generation | None | `dex agent new` Q&A → LLM generation (already shipped) |
+| AI-augmented generation | None | `espal agent new` Q&A → LLM generation (already shipped) |
 | Single binary / no runtime | None | Rust binary, no Python/Node needed (already shipped) |
 | Post-scaffold auto-activation | CRA only (Node) | **Gap: `uv sync` / post-scaffold hook** |
 | Template version pinning | Baker (git tags) | **Gap: remote templates + version locking** |
 | Replay / save last answers | Cookiecutter | **Gap: answer replay / `--replay` flag** |
 | Template registry / discovery | Weak in all | **Gap: org template registry in config.toml** |
 | Hook system | Cookiecutter (Python) | **Gap: safe shell hooks (no arbitrary exec by default)** |
-| Template authoring tooling | None | **Gap: `dex template validate` / `dex template preview`** |
+| Template authoring tooling | None | **Gap: `espal template validate` / `espal template preview`** |
 
 ---
 
@@ -202,7 +202,7 @@ The following proposals are ordered by user value vs. implementation cost.
 
 ### 4.1 Post-Scaffold Activation Hook (HIGH value, LOW cost)
 
-**Problem:** After `dex init`, the user still has to manually run `uv sync` or
+**Problem:** After `espal init`, the user still has to manually run `uv sync` or
 `pip install -e .` before the project works. CRA proved that auto-activation is
 one of the highest-leverage UX moves a scaffolding tool can make.
 
@@ -214,19 +214,19 @@ name = "default"
 
 [on_success]
 run = "uv sync"
-message = "Project ready. Run: dex run test"
+message = "Project ready. Run: espal run test"
 ```
 
 **Behavior:**
-- After scaffold completes, dex prints a styled success summary
-- If `run` is set, dex shows the command and asks: `Run setup now? [Y/n]`
+- After scaffold completes, Espalier prints a styled success summary
+- If `run` is set, Espalier shows the command and asks: `Run setup now? [Y/n]`
 - `--no-prompt` skips the confirmation and runs it automatically
 - Command runs in the scaffolded directory via `std::process::Command`
-- Failure is non-fatal: dex prints the error and suggests running manually
+- Failure is non-fatal: Espalier prints the error and suggests running manually
 
 **Architectural fit:**
-- `dex-core`: `ScaffoldResult` gains an `on_success: Option<OnSuccessConfig>` field
-- `dex-cli/commands/init.rs`: reads `on_success` from result, prompts, spawns command
+- `espal-core`: `ScaffoldResult` gains an `on_success: Option<OnSuccessConfig>` field
+- `espal-cli/commands/init.rs`: reads `on_success` from result, prompts, spawns command
 - No arbitrary code execution in core; core only returns config — CLI decides whether to run
 
 **Constraints:**
@@ -246,20 +246,20 @@ There's no way to say "same as last time, except the project name."
 
 ```bash
 # Save answers from a scaffold session
-dex init --template dabs-package --save-answers ~/last-dabs.toml
+espal init --template dabs-package --save-answers ~/last-dabs.toml
 
 # Re-use saved answers (skips prompts where values are present)
-dex init --template dabs-package --answers ~/last-dabs.toml
+espal init --template dabs-package --answers ~/last-dabs.toml
 
 # Fully non-interactive replay
-dex init --template dabs-package --answers ~/last-dabs.toml --no-prompt
+espal init --template dabs-package --answers ~/last-dabs.toml --no-prompt
 ```
 
 **Answers file format** (`~/last-dabs.toml`):
 ```toml
-# Saved by dex init on 2026-04-03
+# Saved by espal init on 2026-04-03
 template = "dabs-package"
-dex_version = "0.4.0"
+espal_version = "0.4.0"
 
 [values]
 project_name = "user_events"
@@ -274,33 +274,33 @@ defaults → standards → preset → answers file → interactive prompt
 ```
 
 **Architectural fit:**
-- `dex-core/src/config.rs`: add `AnswersFile` struct, `save_answers()`, `load_answers()`
-- `dex-cli/commands/init.rs`: wire `--save-answers` and `--answers` flags
-- Format is TOML (consistent with all other config in dex)
-- Answers file is user-owned: dex writes it only when `--save-answers` is set
+- `espal-core/src/config.rs`: add `AnswersFile` struct, `save_answers()`, `load_answers()`
+- `espal-cli/commands/init.rs`: wire `--save-answers` and `--answers` flags
+- Format is TOML (consistent with all other config in Espalier)
+- Answers file is user-owned: Espalier writes it only when `--save-answers` is set
 
 ---
 
 ### 4.3 Remote Template Version Pinning (MEDIUM value, MEDIUM cost)
 
 **Problem:** When a team uses a shared org template from a git repo, there's no
-guarantee that `dex init --template my-org/dabs-etl` will produce the same output
+guarantee that `espal init --template my-org/dabs-etl` will produce the same output
 next month. The template may have changed.
 
 **Proposal:** Add `ref` (git tag or commit) to remote template config:
 
 ```toml
-# ~/.config/dex/config.toml
+# ~/.config/espal/config.toml
 [templates]
-paths = ["~/acme-dex-templates"]
+paths = ["~/acme-espal-templates"]
 
 [[templates.remotes]]
 name = "acme"
-url  = "https://github.com/acme-corp/dex-templates.git"
+url  = "https://github.com/acme-corp/espal-templates.git"
 ref  = "v1.4.0"         # pinned: tag, branch, or SHA
 ```
 
-**Lockfile:** After `dex init` from a remote template, write to `dex.toml`:
+**Lockfile:** After `espal init` from a remote template, write to `espal.toml`:
 
 ```toml
 [project]
@@ -314,10 +314,10 @@ This gives teams a reproducible audit trail: "this project was scaffolded from
 acme/dabs-etl at v1.4.0, commit abc123."
 
 **Architectural fit:**
-- `dex-core/src/template/registry.rs`: add remote fetch via `git2` or `std::process::Command git clone --depth 1`
-- Remote templates are cached in `~/.cache/dex/templates/<name>/<ref>/`
-- Cache invalidation: `dex init --update-templates` forces re-fetch
-- `dex.toml` generation already happens in `init.rs`; add `template_ref` / `template_sha` fields
+- `espal-core/src/template/registry.rs`: add remote fetch via `git2` or `std::process::Command git clone --depth 1`
+- Remote templates are cached in `~/.cache/espal/templates/<name>/<ref>/`
+- Cache invalidation: `espal init --update-templates` forces re-fetch
+- `espal.toml` generation already happens in `init.rs`; add `template_ref` / `template_sha` fields
 
 ---
 
@@ -326,20 +326,20 @@ acme/dabs-etl at v1.4.0, commit abc123."
 **Problem:** There are no tools to validate a `template.toml` or preview what a
 template will produce. Template authors find bugs only at runtime.
 
-**Proposal:** Two new subcommands under `dex template`:
+**Proposal:** Two new subcommands under `espal template`:
 
 ```bash
-dex template validate ./my-template
+espal template validate ./my-template
 # Checks: manifest parses, all referenced files exist, variable names are valid,
 # conditions reference declared variables, .j2 files compile without syntax errors
 
-dex template preview ./my-template [--var project_name=foo] [--no-prompt]
+espal template preview ./my-template [--var project_name=foo] [--no-prompt]
 # Renders the template to a temp dir and prints a tree of what would be created.
 # --var overrides specific variables; --no-prompt uses all defaults.
 # Cleans up temp dir after showing output.
 ```
 
-**`dex template validate` output:**
+**`espal template validate` output:**
 ```
 Validating ./my-template...
   ✓ template.toml parsed
@@ -353,8 +353,8 @@ Validating ./my-template...
 ```
 
 **Architectural fit:**
-- `dex-core`: add `validate_template(path: &Path) -> Vec<ValidationError>` to the template module
-- `dex-cli/src/commands/template.rs`: new command file, register in `main.rs`
+- `espal-core`: add `validate_template(path: &Path) -> Vec<ValidationError>` to the template module
+- `espal-cli/src/commands/template.rs`: new command file, register in `main.rs`
 - Reuses existing `manifest.rs` parsing and `engine.rs` rendering logic
 - Preview uses `scaffold()` with a temp dir from `tempfile` crate
 
@@ -380,7 +380,7 @@ the variable is skipped and its default is used. The template can still referenc
 it just won't be prompted.
 
 **Architectural fit:**
-- `dex-core/src/template/variables.rs`: add `when: Option<String>` to `VariableSpec`
+- `espal-core/src/template/variables.rs`: add `when: Option<String>` to `VariableSpec`
 - Evaluation: after each variable is resolved, re-evaluate `when` conditions for
   pending variables and remove any that are now false
 - Evaluation uses the same minijinja context as template rendering
@@ -389,44 +389,44 @@ it just won't be prompted.
 
 ## 5. Non-Goals
 
-These are things the reference tools do that dex intentionally will not do:
+These are things the reference tools do that Espalier intentionally will not do:
 
 | Feature | Why not |
 |---------|---------|
 | Full pre/post hook scripts (arbitrary shell/Python) | Security risk for org-distributed templates; `on_success` in §4.1 covers 90% of the use case safely |
-| Template registry / public index | dex's domain is data/ML teams, not a general public marketplace; org git repos are the right distribution unit |
+| Template registry / public index | Espalier's domain is data/ML teams, not a general public marketplace; org git repos are the right distribution unit |
 | npm-style auto-publish of templates | Same reason; TOML config + git remotes is sufficient |
 | No-prompt-ever mode by default | CRA proved this creates egress problems; prompts + smart defaults is the right balance |
 | Variable inheritance / template composition | Adds complexity that isn't yet justified; templates can share snippets via Jinja2 includes |
 
 ---
 
-## 6. dex's Differentiation Summary
+## 6. Espalier's Differentiation Summary
 
-After this analysis, dex's durable differentiators against the field are:
+After this analysis, Espalier's durable differentiators against the field are:
 
 1. **Domain depth, not breadth.** cookiecutter and Baker are generic; CRA was React-only.
-   dex owns the Databricks/ML/data project lifecycle end-to-end. That domain focus
+   Espalier owns the Databricks/ML/data project lifecycle end-to-end. That domain focus
    lets us ship opinionated defaults that actually fit the user's problem.
 
-2. **Org governance built in.** No other tool has an equivalent to dex's
+2. **Org governance built in.** No other tool has an equivalent to Espalier's
    standards + presets system. This is a platform team's superpower: push
    `standards.toml` to your team's dotfiles and every project scaffolded by any
    engineer in your org inherits your org's Python version, workspace URL, etc.
 
-3. **AI-augmented scaffolding.** `dex agent new` is not a template fill-in; it's
+3. **AI-augmented scaffolding.** `espal agent new` is not a template fill-in; it's
    a structured interview that feeds an LLM to generate a working starting point.
-   No general scaffolding tool does this. This is where dex competes with
+   No general scaffolding tool does this. This is where Espalier competes with
    Cursor/Copilot Workspace on their home turf.
 
 4. **Single binary.** cookiecutter requires Python. CRA requires Node. Baker (cargo-generate)
-   requires Rust. dex ships as one static binary — `curl | sh` and done.
-   In a world where data teams run dex in CI, on remote VMs, and in devcontainers,
+   requires Rust. Espalier ships as one static binary — `curl | sh` and done.
+   In a world where data teams run Espalier in CI, on remote VMs, and in devcontainers,
    zero runtime dependencies is a real moat.
 
-5. **Post-scaffold project lifecycle.** `dex run`, `dex db`, pass-throughs — dex stays
+5. **Post-scaffold project lifecycle.** `espal run`, `espal db`, pass-throughs — Espalier stays
    useful after day one. Cookiecutter, CRA, and Baker all disappear after scaffold.
-   dex is the tool that stays in `$PATH`.
+   Espalier is the tool that stays in `$PATH`.
 
 ---
 
@@ -437,7 +437,7 @@ After this analysis, dex's durable differentiators against the field are:
 | 1 | Post-scaffold activation (`on_success`) | High | Low | v0.3 |
 | 2 | Answer replay (`--save-answers` / `--answers`) | High | Low | v0.3 |
 | 3 | Conditional variable visibility (`when`) | Medium | Low | v0.3 |
-| 4 | Template authoring tools (`dex template validate/preview`) | Medium | Medium | v0.4 |
+| 4 | Template authoring tools (`espal template validate/preview`) | Medium | Medium | v0.4 |
 | 5 | Remote template version pinning | Medium | Medium | v0.4 |
 
 ---
@@ -449,15 +449,15 @@ After this analysis, dex's durable differentiators against the field are:
    Probably the latter for v0.3 given the target audience (engineers who understand
    their own project setup).
 
-2. **Answers file location:** Auto-save to `~/.config/dex/last-answers/<template>.toml`
+2. **Answers file location:** Auto-save to `~/.config/espal/last-answers/<template>.toml`
    by default, or require explicit `--save-answers`? Cookiecutter auto-saves which
    was well-received. Worth reconsidering.
 
-3. **Remote template cache invalidation:** `~/.cache/dex/templates/` could grow
-   unboundedly. Should `dex template prune` be part of the same milestone as
+3. **Remote template cache invalidation:** `~/.cache/espal/templates/` could grow
+   unboundedly. Should `espal template prune` be part of the same milestone as
    remote pinning?
 
-4. **`dex template` namespace:** Do we want `dex template validate` and
-   `dex template preview` as subcommands, or `dex init --validate ./path`
-   and `dex init --preview`? The former is cleaner separation; the latter
+4. **`espal template` namespace:** Do we want `espal template validate` and
+   `espal template preview` as subcommands, or `espal init --validate ./path`
+   and `espal init --preview`? The former is cleaner separation; the latter
    avoids adding a new top-level noun.

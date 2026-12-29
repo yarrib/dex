@@ -10,10 +10,10 @@
 AI assistants (Claude Code, Codex, Gemini, GitHub Copilot) need to scaffold
 Databricks/MLOps projects without a human operating the CLI interactively.
 
-Current state: `dex init` is interactive. An AI agent cannot call it programmatically
+Current state: `espal init` is interactive. An AI agent cannot call it programmatically
 without PTY hackery or screen scraping.
 
-Goal: expose dex operations as MCP tools so AI agents can:
+Goal: expose Espalier operations as MCP tools so AI agents can:
 - Discover available templates
 - Scaffold projects with supplied variable values
 - Query template variable specs before scaffolding
@@ -28,7 +28,7 @@ Goal: expose dex operations as MCP tools so AI agents can:
 stdio (standard input/output). The server is started as a subprocess by the AI client.
 
 ```bash
-dex mcp serve   # starts stdio MCP server
+espal mcp serve   # starts stdio MCP server
 ```
 
 ### Tool definitions
@@ -59,15 +59,15 @@ Configure via `.mcp.json` in the repository root:
 ```json
 {
   "mcpServers": {
-    "dex": {
-      "command": "dex",
+    "espal": {
+      "command": "espal",
       "args": ["mcp", "serve"]
     }
   }
 }
 ```
 
-Claude Code will start `dex mcp serve` as a subprocess and communicate via stdio.
+Claude Code will start `espal mcp serve` as a subprocess and communicate via stdio.
 Tools are discovered automatically from the `list_tools` response.
 
 **Usage pattern (Claude Code):**
@@ -94,8 +94,8 @@ get MCP tool access automatically.
 ```json
 {
   "mcpServers": {
-    "dex": {
-      "command": "dex",
+    "espal": {
+      "command": "espal",
       "args": ["mcp", "serve"],
       "env": {}
     }
@@ -103,14 +103,14 @@ get MCP tool access automatically.
 }
 ```
 
-For org setups, the command is always `dex` — pass-throughs and custom templates
-are configured via `dex.toml`, not a separate binary:
+For org setups, the command is always `espal` — pass-throughs and custom templates
+are configured via `espal.toml`, not a separate binary:
 
 ```json
 {
   "mcpServers": {
-    "dex": {
-      "command": "dex",
+    "espal": {
+      "command": "espal",
       "args": ["mcp", "serve"]
     }
   }
@@ -123,7 +123,7 @@ are configured via `dex.toml`, not a separate binary:
 
 ### v0.1 — Skeleton (current)
 
-- [x] `dex mcp serve` command exists and starts the server
+- [x] `espal mcp serve` command exists and starts the server
 - [x] `list_templates` tool is fully implemented
 - [x] `scaffold_project`, `scaffold_agent`, `get_template_variables` are stubs
       (raise `NotImplementedError` with a helpful message)
@@ -131,14 +131,14 @@ are configured via `dex.toml`, not a separate binary:
 
 ### v0.2 — Full scaffold tools
 
-- [x] `scaffold_project`: call `dex_core::scaffold()` from the MCP handler
-- [x] `get_template_variables`: call `dex_core::load_template()` and return variable specs (includes `validate` pattern and `when` condition annotations)
+- [x] `scaffold_project`: call `espal_core::scaffold()` from the MCP handler
+- [x] `get_template_variables`: call `espal_core::load_template()` and return variable specs (includes `validate` pattern and `when` condition annotations)
 - [x] Error handling: return structured errors (`isError: true` in result), not raw panics
-- [x] Integration tests: `list_templates`, `get_template_variables`, `scaffold_project` covered in `crates/dex-cli/tests/integration.rs`
+- [x] Integration tests: `list_templates`, `get_template_variables`, `scaffold_project` covered in `crates/espal-cli/tests/integration.rs`
 
 ### v0.3 — Agent scaffolding
 
-- [ ] `scaffold_agent`: call `dex_core::scaffold_agent()` from the MCP handler
+- [ ] `scaffold_agent`: call `espal_core::scaffold_agent()` from the MCP handler
 - [ ] Option to generate system prompt via Claude API within the MCP call
 - [ ] Return `system_prompt` and `claude_md` in the response
 - [ ] Integration test: Claude Code can scaffold an AI agent end-to-end
@@ -157,9 +157,9 @@ are configured via `dex.toml`, not a separate binary:
 3. **Streaming**: Should `scaffold_project` stream file creation events, or return
    a single response when done? MCP supports streaming — use for large projects.
 
-4. **org CLI MCP support**: Should dex expose `mcp serve` when invoked under a custom
+4. **org CLI MCP support**: Should Espalier expose `mcp serve` when invoked under a custom
    binary name (via rename/symlink), or do org CLI authors build their own binary?
-   Current plan: `dex mcp serve` always works; org CLIs point to the same binary.
+   Current plan: `espal mcp serve` always works; org CLIs point to the same binary.
 
 5. **Template source in MCP**: Can an MCP caller specify a custom template directory,
    or only embedded templates? v0.2 scope: embedded only. v0.3: support `templates_dir`.

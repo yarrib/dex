@@ -34,16 +34,16 @@ export function StepIndicator({ currentStep }: Props) {
           <div key={step.key} className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             {i > 0 && (
               <div
-                className={`w-4 sm:w-8 h-px ${isComplete ? "bg-dex-500" : "bg-gray-700"}`}
+                className={`w-4 sm:w-8 h-px ${isComplete ? "bg-espal-500" : "bg-gray-700"}`}
               />
             )}
             <div className="flex items-center gap-1.5">
               <div
                 className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium transition-colors ${
                   isActive
-                    ? "bg-dex-600 text-white ring-2 ring-dex-400/30"
+                    ? "bg-espal-600 text-white ring-2 ring-espal-400/30"
                     : isComplete
-                      ? "bg-dex-600/30 text-dex-400"
+                      ? "bg-espal-600/30 text-espal-400"
                       : "bg-gray-800 text-gray-500"
                 }`}
               >

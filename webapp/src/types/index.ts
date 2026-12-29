@@ -1,4 +1,4 @@
-/** Template variable specification — mirrors dex-core's VariableSpec. */
+/** Template variable specification — mirrors espal-core's VariableSpec. */
 export interface VariableSpec {
   name: string;
   prompt: string;
@@ -9,7 +9,7 @@ export interface VariableSpec {
   validate?: string;
 }
 
-/** Template metadata — mirrors dex-core's TemplateMeta. */
+/** Template metadata — mirrors espal-core's TemplateMeta. */
 export interface TemplateMeta {
   name: string;
   description: string;

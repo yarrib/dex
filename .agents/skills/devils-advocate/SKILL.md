@@ -18,11 +18,11 @@ expensive mistakes.
 - Is the error message user-facing and actionable, or an internal Rust type name?
 - What input will break this?
 
-**Layer compliance** (dex is 100% Rust)
-- Is this logic at the right layer? (`dex-core`: logic, no UI; `dex-cli`: all user
-  interaction; `dex-py`: optional thin type conversion only)
-- Does `dex-core` touch the terminal — colors, prompts, spinners — anywhere here?
-- Is business logic leaking into `dex-cli` or `dex-py` that belongs in `dex-core`?
+**Layer compliance** (Espalier is 100% Rust)
+- Is this logic at the right layer? (`espal-core`: logic, no UI; `espal-cli`: all user
+  interaction; `espal-py`: optional thin type conversion only)
+- Does `espal-core` touch the terminal — colors, prompts, spinners — anywhere here?
+- Is business logic leaking into `espal-cli` or `espal-py` that belongs in `espal-core`?
 - Is a pass-through implemented anywhere other than config-driven subprocess delegation?
 
 **Maintainability**
@@ -31,7 +31,7 @@ expensive mistakes.
 - Is this abstraction pulling its weight, or is it ceremony?
 
 **Testing**
-- Is this tested at the appropriate layer? (`dex-core` unit, `dex-cli` integration)
+- Is this tested at the appropriate layer? (`espal-core` unit, `espal-cli` integration)
 - Is the core function testable without a full CLI/integration setup?
 
 **Rollback**
@@ -42,8 +42,8 @@ expensive mistakes.
 **Flag and do not merge until answered:**
 - Dead code with no callers introduced
 - `unwrap()` or `expect()` added to library code
-- UI / terminal output added to `dex-core`
-- Business logic added to `dex-py`
+- UI / terminal output added to `espal-core`
+- Business logic added to `espal-py`
 - Config written as YAML or JSON instead of TOML
 - Missing tests at any layer
 

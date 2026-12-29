@@ -40,13 +40,13 @@ jobs:
         env:
           GITHUB_REPO: ${{ github.repository }}
 
-      - name: Build dex
-        run: cargo build -p dex-cli --release
+      - name: Build espal
+        run: cargo build -p espal-cli --release
 
       - name: Refresh and export project-memory graph
         run: |
-          ./target/release/dex context sync
-          ./target/release/dex context export
+          ./target/release/espal context sync
+          ./target/release/espal context export
 
       - name: Build docs
         run: mdbook build

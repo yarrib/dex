@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "My App",
-  description: "Built with dex + Next.js on Databricks",
+  description: "Built with espal + Next.js on Databricks",
 };
 
 export default function RootLayout({

@@ -53,9 +53,9 @@ jobs:
       - name: Verify Cargo.toml version matches tag
         run: |
           TAG_VERSION="${{ needs.prepare.outputs.version }}"
-          CARGO_VERSION="$(grep '^version = ' crates/dex-cli/Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')"
+          CARGO_VERSION="$(grep '^version = ' crates/espal-cli/Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')"
           if [ "${TAG_VERSION}" != "${CARGO_VERSION}" ]; then
-            echo "Error: tag version '${TAG_VERSION}' does not match crates/dex-cli/Cargo.toml version '${CARGO_VERSION}'"
+            echo "Error: tag version '${TAG_VERSION}' does not match crates/espal-cli/Cargo.toml version '${CARGO_VERSION}'"
             echo "Run 'bash scripts/bump-version.sh ${TAG_VERSION}' locally and commit before tagging."
             exit 1
           fi
@@ -115,19 +115,19 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-            artifact: dex-linux-x86_64
+            artifact: espal-linux-x86_64
             build_cmd: cross
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
-            artifact: dex-linux-aarch64
+            artifact: espal-linux-aarch64
             build_cmd: cross
           - os: macos-latest
             target: x86_64-apple-darwin
-            artifact: dex-macos-x86_64
+            artifact: espal-macos-x86_64
             build_cmd: cargo
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact: dex-macos-aarch64
+            artifact: espal-macos-aarch64
             build_cmd: cargo
     steps:
       - uses: actions/checkout@v4
@@ -152,10 +152,10 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build release binary
-        run: ${{ matrix.build_cmd }} build --release --target ${{ matrix.target }} -p dex-cli
+        run: ${{ matrix.build_cmd }} build --release --target ${{ matrix.target }} -p espal-cli
 
       - name: Rename binary
-        run: cp target/${{ matrix.target }}/release/dex ${{ matrix.artifact }}
+        run: cp target/${{ matrix.target }}/release/espal ${{ matrix.artifact }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -169,7 +169,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: dex-*
+          pattern: espal-*
           merge-multiple: true
           path: dist/
 

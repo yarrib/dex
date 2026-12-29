@@ -1,0 +1,117 @@
+# Runs on a schedule and opens a pull request. It never merges.
+# What the agent does is set in .github/espal-agent.md.
+name: Espalier agent
+
+on:
+  schedule:
+{%- if cadence == "daily" %}
+    - cron: "23 5 * * *"
+{%- elif cadence == "monthly" %}
+    - cron: "23 5 1 * *"
+{%- else %}
+    - cron: "23 5 * * 1"
+{%- endif %}
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: espal-agent
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_API_KEY: {% raw %}${{ secrets.ANTHROPIC_API_KEY != '' }}{% endraw %}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+{% if scope == "templates" %}
+      - name: Require an API key
+        if: env.HAS_API_KEY != 'true'
+        run: |
+          echo "::error::Add an ANTHROPIC_API_KEY repository secret so the agent can run."
+          exit 1
+{% endif %}
+      - name: Install espal
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+{% if scope == "project" %}
+      - name: Update from the template
+        id: update
+        run: |
+          espal update --no-prompt
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+{% endif %}
+      - name: Run the agent
+{%- if scope == "project" %}
+        if: steps.update.outputs.changed == 'true' && env.HAS_API_KEY == 'true'
+{%- endif %}
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: {% raw %}${{ secrets.ANTHROPIC_API_KEY }}{% endraw %}
+          github_token: {% raw %}${{ github.token }}{% endraw %}
+          prompt: |
+            Read .github/espal-agent.md and carry out its directive, following its rules.
+            Don't change anything under the top-level .github/ directory.
+            Then write a short pull request description to espal-agent-summary.md:
+            what changed, why, and anything a reviewer should check.
+          claude_args: |
+            --permission-mode acceptEdits
+            --max-turns 40
+{%- if scope == "templates" %}
+            --allowedTools "Read,Glob,Grep,Edit,Write,WebSearch,WebFetch(domain:docs.databricks.com),WebFetch(domain:pypi.org)"
+{%- else %}
+            --allowedTools "Read,Glob,Grep,Edit,Write"
+{%- endif %}
+
+      - name: Prepare the pull request
+        id: prepare
+        run: |
+          body="$RUNNER_TEMP/body.md"
+          if [ -f espal-agent-summary.md ]; then
+            mv espal-agent-summary.md "$body"
+          else
+            echo "Automated update from \`espal\`. No agent summary was written." > "$body"
+          fi
+          git add --all
+          if git grep --cached -lE '^(<{7}|>{7}) (ours|theirs)' > "$RUNNER_TEMP/conflicts"; then
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+            { echo; echo "**Unresolved conflicts:**"; sed 's/^/- /' "$RUNNER_TEMP/conflicts"; } >> "$body"
+          else
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          fi
+          git reset --quiet
+{% if scope == "templates" %}
+      - name: Check that every template still generates a project
+        env:
+          TEMPLATES_DIR: "{{ templates_dir }}"
+        run: |
+          mkdir -p ~/.config/espal
+          printf '[templates]\ndir = "%s"\n' "$(realpath "$TEMPLATES_DIR")" > ~/.config/espal/config.toml
+          for manifest in "$TEMPLATES_DIR"/*/template.toml; do
+            name="$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$manifest" | head -1)"
+            echo "::group::$name"
+            espal init --template "$name" --no-prompt --dir "$RUNNER_TEMP/check/$name"
+            echo "::endgroup::"
+          done
+{% endif %}
+      - name: Open or update the pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          # GITHUB_TOKEN can't push changes to .github/workflows, and pull requests
+          # it opens don't start CI. Add an ESPAL_AGENT_TOKEN secret to fix both.
+          token: {% raw %}${{ secrets.ESPAL_AGENT_TOKEN || github.token }}{% endraw %}
+          branch: espal-agent/update
+          delete-branch: true
+          draft: {% raw %}${{ steps.prepare.outputs.conflicts == 'true' }}{% endraw %}
+          title: "chore: {% if scope == 'templates' %}update templates{% else %}update from template{% endif %}"
+          commit-message: "chore: {% if scope == 'templates' %}update templates{% else %}update from template{% endif %}"
+          body-path: {% raw %}${{ runner.temp }}/body.md{% endraw %}

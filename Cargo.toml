@@ -10,7 +10,7 @@ repository = "https://github.com/yarrib/dex"
 
 [workspace.dependencies]
 # Internal
-dex-core = { path = "crates/dex-core" }
+espal-core = { path = "crates/espal-core" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

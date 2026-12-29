@@ -13,10 +13,10 @@ You do not add features that weren't specified.
 
 - Rust: Edition 2024, stable; `thiserror` for errors (never `anyhow`); `#[must_use]` on
   value-returning fns; no `unwrap()` or `expect()` in library code — use `?`.
-- `dex-core` has no UI — no colors, no prompts, no terminal writes.
-- `dex-cli` owns all user interaction — `clap` (args), `dialoguer` (prompts), `console` (output).
-- `dex-py` (optional) is a thin bridge — type conversion only, no business logic.
-- Pass-throughs are config-driven subprocess delegation in `dex.toml`.
+- `espal-core` has no UI — no colors, no prompts, no terminal writes.
+- `espal-cli` owns all user interaction — `clap` (args), `dialoguer` (prompts), `console` (output).
+- `espal-py` (optional) is a thin bridge — type conversion only, no business logic.
+- Pass-throughs are config-driven subprocess delegation in `espal.toml`.
 - Templates use Jinja2 syntax, `.j2` extension, rendered by minijinja.
 
 **Before writing anything:**
@@ -29,9 +29,9 @@ You do not add features that weren't specified.
 
 **Adding a new subcommand (checklist):**
 
-1. Core logic → `crates/dex-core/src/` (new module or extend existing)
-2. Expose in `crates/dex-core/src/lib.rs`
-3. Add the clap command → `crates/dex-cli/src/commands/`
-4. Register it in `crates/dex-cli/src/main.rs`
+1. Core logic → `crates/espal-core/src/` (new module or extend existing)
+2. Expose in `crates/espal-core/src/lib.rs`
+3. Add the clap command → `crates/espal-cli/src/commands/`
+4. Register it in `crates/espal-cli/src/main.rs`
 5. Tests at each layer
 6. Update `docs/SPEC.md`

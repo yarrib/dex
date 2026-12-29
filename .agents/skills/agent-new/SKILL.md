@@ -1,18 +1,18 @@
 ---
 name: agent-new
-description: Scaffold a new AI agent using `dex agent new`
+description: Scaffold a new AI agent using `espal agent new`
 ---
 
-Scaffold a new AI agent project with `dex agent new` (a wrapper over
-`dex init --template agent-<sdk>`).
+Scaffold a new AI agent project with `espal agent new` (a wrapper over
+`espal init --template agent-<sdk>`).
 
 Usage:
 ```bash
-dex agent new                                        # prompts for SDK and variables
-dex agent new --sdk anthropic --dir ./my_agent       # anthropic | openai | baml | pydantic-ai
-dex agent new --sdk openai --runtime durable --dir ./durable_agent   # agent-dbos
-dex agent new --sdk openai --no-prompt --dir ./ci_agent              # all defaults
-dex agent new --sdk anthropic --decisions jev --dir ./triage_agent   # + Jev decision layer
+espal agent new                                        # prompts for SDK and variables
+espal agent new --sdk anthropic --dir ./my_agent       # anthropic | openai | baml | pydantic-ai
+espal agent new --sdk openai --runtime durable --dir ./durable_agent   # agent-dbos
+espal agent new --sdk openai --no-prompt --dir ./ci_agent              # all defaults
+espal agent new --sdk anthropic --decisions jev --dir ./triage_agent   # + Jev decision layer
 ```
 
 Standard runtime (`agent-anthropic` / `agent-openai` / `agent-baml`) generates:

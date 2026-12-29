@@ -1,4 +1,4 @@
-# PRD: dex Templates
+# PRD: Espalier Templates
 
 **Status:** Shipped
 **Target:** v0.2
@@ -9,7 +9,7 @@
 ## Overview
 
 Five first-party templates covering the core Databricks MLOps project types.
-All templates are standalone — dex renders all files via minijinja. No external
+All templates are standalone — Espalier renders all files via minijinja. No external
 CLI delegation.
 
 ---
@@ -55,7 +55,7 @@ No DABs bundle. No Databricks-specific runtime config.
 **Purpose:** Databricks Asset Bundle wrapping a Python package. For libraries
 deployed as DABs artifacts (e.g., shared pipelines package).
 
-**DABs mode:** standalone (dex renders all files including `databricks.yml`)
+**DABs mode:** standalone (Espalier renders all files including `databricks.yml`)
 
 **Variable spec:**
 
@@ -118,7 +118,7 @@ deployed as DABs artifacts (e.g., shared pipelines package).
 ```
 
 **Design decisions:**
-- dex renders all files including `databricks.yml` — no dependency on the Databricks CLI at scaffold time.
+- Espalier renders all files including `databricks.yml` — no dependency on the Databricks CLI at scaffold time.
 - `include_dlt` controls whether a DLT pipeline or plain job entry point is generated.
 
 ---
@@ -162,7 +162,7 @@ deployed as DABs artifacts (e.g., shared pipelines package).
 ```
 
 **Design decisions:**
-- dex renders all files including `databricks.yml` and MLflow config — no dependency on `mlops-stacks`.
+- Espalier renders all files including `databricks.yml` and MLflow config — no dependency on `mlops-stacks`.
 - `model_framework` controls which training stub and dependency is generated.
 - `experiment_name` defaults to `/<project_name>` — matches MLflow convention.
 
@@ -206,8 +206,8 @@ deployed as DABs artifacts (e.g., shared pipelines package).
 ```
 
 **Design decisions:**
-- dex renders all files including `databricks.yml` — no dependency on the Databricks CLI at scaffold time.
-- `generate_system_prompt` triggers LLM call (same path as `dex agent new`).
+- Espalier renders all files including `databricks.yml` — no dependency on the Databricks CLI at scaffold time.
+- `generate_system_prompt` triggers LLM call (same path as `espal agent new`).
 - `CLAUDE.md` is agent-specific — different from the repo CLAUDE.md.
 - Job config in `databricks.yml` targets a Python task (not notebook).
 
@@ -217,5 +217,5 @@ deployed as DABs artifacts (e.g., shared pipelines package).
 
 1. Should `dabs-aiagent` be a separate template or an overlay flag on `dabs-package`?
 2. `FileRule.overwrite` exists and is checked in `scaffold.rs` — should re-init flows
-   (e.g. `dex init --force`) use this to selectively overwrite config files while
+   (e.g. `espal init --force`) use this to selectively overwrite config files while
    preserving source files?

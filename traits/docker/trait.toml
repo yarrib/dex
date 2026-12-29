@@ -1,8 +1,8 @@
 [trait]
 name = "docker"
-description = "Add Docker support (Dockerfile + .dockerignore) to an existing dex project"
+description = "Add Docker support (Dockerfile + .dockerignore) to an existing espal project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "base_image"
@@ -19,7 +19,7 @@ src = ".dockerignore"
 conflict = "skip"
 
 [[patches]]
-target = "dex.toml"
+target = "espal.toml"
 append = """
 [tasks.docker-build]
 command = "docker build -t {{ project_name }} ."

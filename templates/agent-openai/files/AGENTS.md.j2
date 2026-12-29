@@ -31,8 +31,8 @@
 {{ project_name }}/
 ├── AGENTS.md                       # You are here.
 ├── CLAUDE.md                       # Pointer to this file (for Claude Code).
-├── .mcp.json                       # MCP server config (dex tools over stdio).
-├── dex.toml                        # Project config + [skills] pack list.
+├── .mcp.json                       # MCP server config (espal tools over stdio).
+├── espal.toml                        # Project config + [skills] pack list.
 ├── src/{{ project_name }}/
 │   ├── agent.py                    # Entry point: {% if decision_backend != 'none' %}triage → {% endif %}plan → act → review → gate.
 │   ├── config.py                   # Settings from AGENT_* env vars (model, effort, step limit).
@@ -157,8 +157,8 @@ chosen at scaffold time):
 To (re-)install, add a target, or pull upstream updates:
 
 ```bash
-dex skills sync                                    # reproducible from dex.toml
-dex skills init --yes \
+espal skills sync                                    # reproducible from espal.toml
+espal skills init --yes \
     --packs default,agent-dev --targets cursor     # add a specific target
 ```
 
@@ -189,10 +189,10 @@ dex skills init --yes \
 
 ## MCP server
 
-`.mcp.json` registers the `dex` MCP server, exposing these tools to any
+`.mcp.json` registers the `espal` MCP server, exposing these tools to any
 MCP-capable assistant:
 
-- `list_templates` — list dex project templates.
+- `list_templates` — list Espalier project templates.
 - `get_template_variables` — inspect a template's inputs.
 - `scaffold_project` — scaffold a new project from a template.
 - `scaffold_agent` — scaffold a sibling agent project.

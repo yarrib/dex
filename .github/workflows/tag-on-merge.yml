@@ -33,7 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION="$(grep '^version = ' crates/dex-cli/Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')"
+          VERSION="$(grep '^version = ' crates/espal-cli/Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')"
           TAG="v${VERSION}"
 
           if git ls-remote --tags --exit-code origin "refs/tags/${TAG}" >/dev/null 2>&1; then

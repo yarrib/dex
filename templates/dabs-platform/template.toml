@@ -2,7 +2,7 @@
 name = "dabs-platform"
 description = "Databricks Asset Bundle platform template — one profile-driven bundle for data engineering, MLOps, and agent workloads (use with --preset)"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 # ---------------------------------------------------------------------------
 # Identity / stamping
@@ -93,7 +93,7 @@ required = false
 
 # ---------------------------------------------------------------------------
 # Gating bools — ALL default to false. Presets set only the ones they want on
-# (omitted bools fall back to these defaults; dex >= 0.6 also coerces an explicit
+# (omitted bools fall back to these defaults; espal >= 0.6 also coerces an explicit
 #  "false" pre-fill correctly).
 # ---------------------------------------------------------------------------
 [[variables]]
@@ -211,4 +211,4 @@ condition = "include_react"
 
 [on_success]
 run = "uv sync"
-message = "Bundle scaffolded. Next: `dex run validate` then `dex run deploy` (dev target). Edit workspace hosts in databricks.yml first."
+message = "Bundle scaffolded. Next: `espal run validate` then `espal run deploy` (dev target). Edit workspace hosts in databricks.yml first."

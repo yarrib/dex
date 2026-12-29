@@ -14,7 +14,7 @@ This is a *durable* agent: runs survive crashes, redeploys{% if include_hitl %} 
 ```
 {{ project_name }}/
 ├── AGENTS.md / CLAUDE.md
-├── dex.toml                      # tasks: {% if database == 'postgres' %}db-up, {% endif %}serve, test, eval{% if deploy_target == 'databricks_app' %}, deploy{% endif %}
+├── espal.toml                      # tasks: {% if database == 'postgres' %}db-up, {% endif %}serve, test, eval{% if deploy_target == 'databricks_app' %}, deploy{% endif %}
 
 ├── dbos-config.yaml              # for the `dbos` CLI; the app builds its config in config.py
 {%- if database == 'postgres' %}
@@ -96,4 +96,4 @@ a recovered run keeps its decisions instead of asking again.
 
 ## Skills installed in this project
 
-This project uses the `default` and `agent-dev` skill packs, installed per the `ai_tools` variable ({{ ai_tools }}). Re-run `dex skills install` to refresh.
+This project uses the `default` and `agent-dev` skill packs, installed per the `ai_tools` variable ({{ ai_tools }}). Re-run `espal skills install` to refresh.

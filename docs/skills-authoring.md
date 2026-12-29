@@ -1,4 +1,4 @@
-# Authoring Skill Packs for dex
+# Authoring Skill Packs for Espalier
 
 A **skill pack** is a named collection of AI agent skills — Claude Code slash commands
 and agent personas — distributed as plain markdown files with a `skills.toml` manifest.
@@ -25,7 +25,7 @@ my-org-skills/
 2. Write a `skills.toml` manifest.
 3. Write your skill `.md` files.
 4. Distribute via git repo or local path.
-5. Install with `dex skills init`.
+5. Install with `espal skills init`.
 
 ---
 
@@ -55,7 +55,7 @@ description = "Platform engineering persona"
 | Field         | Type   | Description                                          |
 |---------------|--------|------------------------------------------------------|
 | `pack.name`   | string | Unique pack identifier (used in config references)   |
-| `pack.description` | string | One-line description shown in `dex skills list`  |
+| `pack.description` | string | One-line description shown in `espal skills list`  |
 | `pack.version` | string | SemVer string (e.g. `"1.0.0"`)                     |
 | `skills[].name` | string | Slug used as the installed filename               |
 | `skills[].type` | string | `"command"` or `"agent"`                          |
@@ -148,34 +148,34 @@ each tool's native format during installation:
 Commit your pack to a git repo with the above structure at the root:
 
 ```
-my-org-dex-skills/       ← repo root
+my-org-espal-skills/       ← repo root
   my-org/                ← pack directory (matches pack.name)
     skills.toml
     commands/
     agents/
 ```
 
-Users register it in `~/.config/dex/config.toml`:
+Users register it in `~/.config/espal/config.toml`:
 
 ```toml
 [[skills.remotes]]
 name = "my-org"
-url  = "https://github.com/my-org/dex-skills.git"
+url  = "https://github.com/my-org/espal-skills.git"
 ref  = "main"
 ```
 
-Or use `dex skills add`:
+Or use `espal skills add`:
 
 ```bash
-dex skills add https://github.com/my-org/dex-skills.git --name my-org
+espal skills add https://github.com/my-org/espal-skills.git --name my-org
 ```
 
 ### Option 2: Local directory
 
-Point dex at a local directory containing one or more pack directories:
+Point Espalier at a local directory containing one or more pack directories:
 
 ```toml
-# ~/.config/dex/config.toml
+# ~/.config/espal/config.toml
 [skills]
 dir = "~/my-org-skills"
 ```
@@ -196,10 +196,10 @@ version = "0.1.0"
 packs = ["my-org", "default"]
 ```
 
-After `dex init`, users see:
+After `espal init`, users see:
 ```
 tip: Suggested skill packs: my-org, default
-     Run `dex skills init` to install them.
+     Run `espal skills init` to install them.
 ```
 
 ---
@@ -211,14 +211,14 @@ Use semantic versioning in `skills.toml`. Pin a `ref` in config to lock:
 ```toml
 [[skills.remotes]]
 name = "my-org"
-url  = "https://github.com/my-org/dex-skills.git"
+url  = "https://github.com/my-org/espal-skills.git"
 ref  = "v2.1.0"   # pin to a tag
 ```
 
 Update to latest:
 
 ```bash
-dex skills sync --update
+espal skills sync --update
 ```
 
 ---
@@ -228,7 +228,7 @@ dex skills sync --update
 A single git repo can contain multiple packs as sibling directories:
 
 ```
-dex-skills/             ← repo root
+espal-skills/             ← repo root
   data-platform/        ← pack 1
     skills.toml
     commands/
@@ -239,13 +239,13 @@ dex-skills/             ← repo root
     agents/
 ```
 
-dex scans the root directory and discovers all packs with a `skills.toml`.
+Espalier scans the root directory and discovers all packs with a `skills.toml`.
 
 ---
 
-## dex.toml project configuration
+## espal.toml project configuration
 
-Record installed packs in `dex.toml` for reproducibility:
+Record installed packs in `espal.toml` for reproducibility:
 
 ```toml
 [skills]
@@ -253,14 +253,14 @@ packs   = ["default", "my-org"]
 targets = ["claude", "cursor"]
 ```
 
-Run `dex skills sync` to re-install based on this config. Useful in onboarding
+Run `espal skills sync` to re-install based on this config. Useful in onboarding
 scripts and CI environments where you want all developers to have the same skills.
 
 ---
 
 ## Reference: built-in packs
 
-dex ships two built-in packs:
+Espalier ships two built-in packs:
 
 **`default`** — General-purpose AI development skills:
 - Commands: `build`, `test`, `lint`, `review-pr`, `commit`

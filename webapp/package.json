@@ -1,8 +1,8 @@
 {
-  "name": "dex-scaffold-app",
+  "name": "espal-scaffold-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Web-based project scaffolding for dex — no install required",
+  "description": "Web-based project scaffolding for espal — no install required",
   "type": "module",
   "scripts": {
     "dev": "vite",

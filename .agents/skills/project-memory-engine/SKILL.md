@@ -5,11 +5,11 @@ description: Build or refresh a linked knowledge graph in `.context/wiki/` for t
 
 # Project Memory Engine
 
-Build a **Project Evolution Knowledge Graph** for dex from git, code, and docs
+Build a **Project Evolution Knowledge Graph** for Espalier from git, code, and docs
 and write it to `.context/wiki/`. Produces one Markdown node per significant
 commit plus an `INDEX.md` "city map" grouped by functional area.
 
-dex ships a **deterministic Rust engine** for this — `dex context sync`. Prefer
+Espalier ships a **deterministic Rust engine** for this — `espal context sync`. Prefer
 it; your job is to run it and then add the *semantic* judgment heuristics can't
 make. Never hand-build the whole graph when the binary is available.
 
@@ -24,10 +24,10 @@ make. Never hand-build the whole graph when the binary is available.
 ## Preferred path — run the engine
 
 ```bash
-dex context sync            # incremental: only new commits get nodes
-dex context sync --rebuild  # full regeneration
-dex context sync --limit 100  # cap history on a first run
-dex context sync --all      # include [Dependency] churn (off by default)
+espal context sync            # incremental: only new commits get nodes
+espal context sync --rebuild  # full regeneration
+espal context sync --limit 100  # cap history on a first run
+espal context sync --all      # include [Dependency] churn (off by default)
 ```
 
 By default the engine keeps **code changes and major decisions only** — it drops
@@ -36,7 +36,7 @@ the graph stays signal, not churn. Design docs survive (they classify as
 `[Decision]`). Use `--all` when you specifically want the mechanical history.
 
 The engine does all of Phase 1–4 below deterministically: git parsing,
-conventional-commit classification, co-change analysis, and indexing. If `dex`
+conventional-commit classification, co-change analysis, and indexing. If `espal`
 is not on PATH, build it (`cargo build`) or fall back to the manual phases.
 
 ## Then — semantic enrichment (your value-add)
@@ -67,14 +67,14 @@ co-authors and issue/PR references — those are real history.
 
 ## Phase 1 — Structural analysis (code + docs)
 
-Scan dex's actual source tree (a Cargo workspace, no top-level `/src`):
+Scan Espalier's actual source tree (a Cargo workspace, no top-level `/src`):
 
-- `crates/dex-core/` — the library; all business logic, no UI. Key modules:
+- `crates/espal-core/` — the library; all business logic, no UI. Key modules:
   `config.rs`, `error.rs`, `scaffold.rs`, `apply_trait.rs`, `context_map.rs`,
   `context_graph/` (this engine), `mcp.rs`, `template/`, `skills/`, `traits/`.
-- `crates/dex-cli/` — the binary: `main.rs`, `output.rs`, `commands/*` (init,
+- `crates/espal-cli/` — the binary: `main.rs`, `output.rs`, `commands/*` (init,
   add, agent, run, mcp, skills, templates, context, passthrough).
-- `crates/dex-py/` — optional PyO3 bindings.
+- `crates/espal-py/` — optional PyO3 bindings.
 - `templates/` — built-in project templates (embedded at compile time).
 - `traits/`, `skills/` — composable capability bundles and skill packs.
 - `webapp/` — browser scaffolding app.
@@ -117,9 +117,9 @@ Edges between nodes:
 
 Known co-change clusters in this repo (the engine surfaces these in INDEX.md):
 
-- **CLI dispatch:** `crates/dex-cli/src/commands/mod.rs` + `main.rs` (every new subcommand).
-- **Core API surface:** `crates/dex-core/src/lib.rs` + `config.rs`.
-- **Scaffold + manifest:** `crates/dex-core/src/scaffold.rs` + `template/manifest.rs`.
+- **CLI dispatch:** `crates/espal-cli/src/commands/mod.rs` + `main.rs` (every new subcommand).
+- **Core API surface:** `crates/espal-core/src/lib.rs` + `config.rs`.
+- **Scaffold + manifest:** `crates/espal-core/src/scaffold.rs` + `template/manifest.rs`.
 - **Release plumbing:** `.github/workflows/release.yml` + `Makefile`.
 
 ## Phase 4 — Indexing
@@ -140,7 +140,7 @@ node-type legend (`[Decision]` / `[Evolution]` / `[Stability]` / `[Dependency]`)
 
 ## Incremental refresh
 
-If `.context/wiki/` already exists (`dex context sync` without `--rebuild`):
+If `.context/wiki/` already exists (`espal context sync` without `--rebuild`):
 
 - Keep existing nodes; only create nodes for commits not already on disk.
 - Rewrite `INDEX.md` in place so it reflects the full graph.
