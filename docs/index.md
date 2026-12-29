@@ -2,6 +2,8 @@
 
 **Projects that grow in the right direction.**
 
+![An apple tree growing along a wire frame, its branches following the wires until they fill with leaves and fruit](images/espalier.svg)
+
 An espalier (es-PAL-yer) is a tree trained along a frame. The frame doesn't grow
 the tree. It gives the tree a good shape, and regular tending keeps it that way.
 
