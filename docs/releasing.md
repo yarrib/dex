@@ -59,12 +59,13 @@ Go to **Actions → Release** on GitHub. The workflow:
 
 1. Validates the tag format (`v<major>.<minor>.<patch>`) and that it matches `Cargo.toml`
 2. Generates a changelog from conventional commits (git-cliff)
-3. Builds native binaries:
-   - Linux x86\_64 (musl)
-   - Linux aarch64 (musl)
-   - macOS Apple Silicon
-   - macOS Intel
-4. Creates the GitHub Release **as a draft** with the binaries attached
+3. Builds the Linux binaries (x86\_64 and aarch64, musl)
+4. Creates the GitHub Release **as a draft** with the Linux binaries attached
+5. Builds the macOS binaries (Apple Silicon and Intel) and adds each one to the release
+
+The macOS builds are optional. If GitHub has no macOS runner free, those jobs fail and
+the run shows red, but the draft is still there with the Linux binaries. Use **Re-run
+failed jobs** later to add the missing files. This works after publishing too.
 
 ### 5. Review the draft, then publish
 
@@ -72,7 +73,8 @@ The release is created as a **draft** — built and tagged automatically, but no
 yet public. This is the human checkpoint:
 
 - Open the draft under [Releases](https://github.com/yarrib/espalier/releases)
-- Confirm binaries are attached for all platforms and the changelog looks right
+- Confirm both Linux binaries are attached and the changelog looks right
+- Check for the macOS binaries. Until they are attached, the install script fails on Macs
 - Click **Publish release** to make it public
 
 The docs site redeploys automatically right after the tag is pushed (see below),

@@ -98,10 +98,18 @@ echo "Installing espal ${TAG} for ${TARGET}..."
 TMP_FILE="$(mktemp)"
 trap 'rm -f "${TMP_FILE}"' EXIT
 
+download_failed() {
+  echo "Error: could not download ${BINARY_NAME} for ${TAG}."
+  echo "It may not be attached to this release yet (macOS builds can arrive later)."
+  echo "See https://github.com/${REPO}/releases, or build it with Rust:"
+  echo "  cargo install --git https://github.com/${REPO} --tag ${TAG} espal-cli"
+  exit 1
+}
+
 if command -v curl >/dev/null 2>&1; then
-  curl -sSfL "${BINARY_URL}" -o "${TMP_FILE}"
+  curl -sSfL "${BINARY_URL}" -o "${TMP_FILE}" || download_failed
 else
-  wget -qO "${TMP_FILE}" "${BINARY_URL}"
+  wget -qO "${TMP_FILE}" "${BINARY_URL}" || download_failed
 fi
 
 # --- Install ---

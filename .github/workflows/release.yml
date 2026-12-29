@@ -106,6 +106,7 @@ jobs:
           name: changelog
           path: CHANGELOG_RELEASE.md
 
+  # Linux builds are required: the release is created once they pass.
   build-binaries:
     name: Build binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -121,14 +122,6 @@ jobs:
             target: aarch64-unknown-linux-musl
             artifact: espal-linux-aarch64
             build_cmd: cross
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            artifact: espal-macos-x86_64
-            build_cmd: cargo
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact: espal-macos-aarch64
-            build_cmd: cargo
     steps:
       - uses: actions/checkout@v4
 
@@ -188,3 +181,47 @@ jobs:
           # Publish as a draft: binaries + notes are built automatically, but a
           # human reviews and clicks "Publish" before the release goes public.
           draft: true
+
+  # macOS builds are optional. GitHub's macOS runners can be unavailable, so these
+  # run after the draft exists and attach their own binary. If one fails, re-run
+  # just that job; it works before or after the release is published.
+  macos-binaries:
+    name: Add macOS binary (${{ matrix.target }})
+    runs-on: macos-latest
+    needs: [prepare, release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-apple-darwin
+            artifact: espal-macos-x86_64
+          - target: aarch64-apple-darwin
+            artifact: espal-macos-aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }} -p espal-cli
+
+      - name: Attach binary to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          cp target/${{ matrix.target }}/release/espal ${{ matrix.artifact }}
+          gh release upload "$TAG" ${{ matrix.artifact }} --clobber
