@@ -5,8 +5,8 @@
 Requires [Rust](https://rustup.rs/) (stable).
 
 ```bash
-git clone https://github.com/yarrib/dex
-cd dex
+git clone https://github.com/yarrib/espalier
+cd espalier
 cargo build
 ```
 

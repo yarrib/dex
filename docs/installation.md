@@ -1,6 +1,6 @@
 # Installation
 
-Espalier is distributed as a pre-built native binary on [GitHub Releases](https://github.com/yarrib/dex/releases).
+Espalier is distributed as a pre-built native binary on [GitHub Releases](https://github.com/yarrib/espalier/releases).
 No Python, no runtime, no toolchain required to run it.
 
 ## Install script (recommended)
@@ -8,7 +8,7 @@ No Python, no runtime, no toolchain required to run it.
 The fastest way to install Espalier is with the installer script, which downloads the right binary for your platform:
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 ```
 
 The script will:
@@ -28,7 +28,7 @@ espal --help
 
 ## Manual install
 
-1. Go to the [latest release](https://github.com/yarrib/dex/releases/latest)
+1. Go to the [latest release](https://github.com/yarrib/espalier/releases/latest)
 2. Download the binary for your platform:
 
 | Platform | Filename |
@@ -51,10 +51,10 @@ mv espal-linux-x86_64 ~/.local/bin/espal
 Re-run the install script to upgrade to the latest release:
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 ```
 
-Or download the new binary manually from [GitHub Releases](https://github.com/yarrib/dex/releases).
+Or download the new binary manually from [GitHub Releases](https://github.com/yarrib/espalier/releases).
 
 ## Uninstall
 
@@ -69,8 +69,8 @@ rm ~/.local/bin/espal
 Requires [Rust](https://rustup.rs/) (stable).
 
 ```bash
-git clone https://github.com/yarrib/dex
-cd dex
+git clone https://github.com/yarrib/espalier
+cd espalier
 cargo build --release
 # Binary at: target/release/espal
 ```

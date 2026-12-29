@@ -273,7 +273,7 @@ export default function App() {
         branchName,
         repo.defaultBranch,
         `feat: scaffold ${selectedTemplate || "espal"} project`,
-        `## Scaffolded with espal\n\n**Template:** ${selectedTemplate}\n**Files:** ${generatedFiles.length}\n\nThis project was scaffolded using the [espal scaffold web app](https://github.com/yarrib/dex).\n\n### Generated files\n\n${generatedFiles.map((f) => `- \`${f.path}\``).join("\n")}`,
+        `## Scaffolded with espal\n\n**Template:** ${selectedTemplate}\n**Files:** ${generatedFiles.length}\n\nThis project was scaffolded using the [espal scaffold web app](https://github.com/yarrib/espalier).\n\n### Generated files\n\n${generatedFiles.map((f) => `- \`${f.path}\``).join("\n")}`,
       );
 
       addMessage(

@@ -153,7 +153,7 @@ unmatched is ignored.
 
 ```bash
 # 1. Install espal
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 
 # 2. Point espal at the org templates + defaults (once)
 mkdir -p ~/.config/espal

@@ -29,7 +29,7 @@ Espalier is distributed as a pre-built native binary.
 
 ```bash
 # Install via script (Linux/macOS)
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 
 # Or build from source
 cargo install --path crates/espal-cli

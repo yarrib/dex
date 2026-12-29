@@ -1,6 +1,6 @@
 # dabs-platform
 
-A single, profile-driven [Espalier](https://github.com/yarrib/dex) template for Databricks
+A single, profile-driven [Espalier](https://github.com/yarrib/espalier) template for Databricks
 Asset Bundle (DABs) projects. One baseline, optional components gated by boolean
 variables, and four presets that select the components for a given deployment profile.
 
