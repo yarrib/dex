@@ -1,6 +1,6 @@
 //! `dex update` — re-apply template changes to an already-generated project.
 //!
-//! Renders the template at the recorded ref (from `.dex/cache/baseline.json`) and
+//! Renders the template at the recorded ref (from `.dex/baseline.json`) and
 //! at the target ref, then 3-way merges the delta into the working tree. Clean
 //! hunks apply silently; conflicts are written with standard git markers for
 //! the user to resolve. Local edits are never silently overwritten.
@@ -12,7 +12,9 @@ use clap::Args;
 use console::style;
 use dialoguer::Confirm;
 
-use dex_core::update::{apply_update, load_state_manifest, plan_update, resolve_new_template};
+use dex_core::update::{
+    apply_update, load_state_manifest, plan_update, resolve_new_template, save_recovered_baseline,
+};
 use dex_core::{DexError, Template, UpdateReport};
 
 use crate::commands::prompting::{
@@ -87,6 +89,12 @@ pub fn run(args: UpdateArgs) -> Result<(), DexError> {
             style("✓").green().bold(),
             style(short(&manifest.template.git_ref)).cyan()
         );
+        if !args.dry_run && save_recovered_baseline(&project_dir, &plan)? {
+            println!(
+                "  {} wrote .dex/baseline.json — commit it so every clone can run `dex update`.\n",
+                style("note:").yellow().bold()
+            );
+        }
         return Ok(());
     }
 

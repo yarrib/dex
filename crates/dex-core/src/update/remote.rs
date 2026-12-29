@@ -29,6 +29,20 @@ pub fn fetch_updates(repo: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Make a recorded commit available in the (shallow) cache clone, fetching it
+/// if needed. Best-effort: resolving the ref afterwards reports any failure.
+pub fn ensure_commit(repo: &Path, sha: &str) {
+    let is_sha = sha.len() >= 40 && sha.chars().all(|c| c.is_ascii_hexdigit());
+    if !is_sha || resolve_ref_sha(repo, sha).is_ok() {
+        return;
+    }
+    // Not every server allows fetching a bare SHA; fall back to full history.
+    let _ = git(repo, &["fetch", "--depth", "1", "origin", sha]);
+    if resolve_ref_sha(repo, sha).is_err() {
+        let _ = git(repo, &["fetch", "--unshallow", "--tags", "origin"]);
+    }
+}
+
 /// Latest tag by descending version sort, if the repo has any tags.
 #[must_use]
 pub fn latest_tag(repo: &Path) -> Option<String> {

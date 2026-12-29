@@ -178,27 +178,17 @@ fn init_writes_dex_update_state() {
         dex_dir.join("history.toml").is_file(),
         "expected .dex/history.toml"
     );
-    assert_eq!(
-        std::fs::read_to_string(dex_dir.join(".gitignore")).unwrap(),
-        "cache/\n",
-        "expected .dex/.gitignore to ignore cache/"
-    );
     assert!(
-        dex_dir.join("cache/baseline.json").is_file(),
-        "expected .dex/cache/baseline.json rendered baseline"
+        dex_dir.join("baseline.json").is_file(),
+        "expected .dex/baseline.json rendered baseline"
     );
     // The baseline must not be materialized as source files inside the
     // project, or linters/test runners would process a duplicate copy.
     let stray: Vec<_> = walkdir_files(&dex_dir)
         .into_iter()
         .filter(|p| {
-            ![
-                "manifest.toml",
-                "history.toml",
-                ".gitignore",
-                "baseline.json",
-            ]
-            .contains(&p.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+            !["manifest.toml", "history.toml", "baseline.json"]
+                .contains(&p.file_name().and_then(|n| n.to_str()).unwrap_or(""))
         })
         .collect();
     assert!(stray.is_empty(), "unexpected files under .dex/: {stray:?}");
@@ -2012,6 +2002,168 @@ fn update_resolves_latest_remote_tag_and_cleans_worktrees() {
         .env("XDG_CACHE_HOME", &cache)
         .assert()
         .success();
+}
+
+/// Clone `project` the way a teammate would: only committed files come along.
+fn commit_and_clone(project: &std::path::Path, dest: &std::path::Path) {
+    git(project, &["init", "-q", "-b", "main"]);
+    git(project, &["add", "."]);
+    git(project, &["commit", "-q", "-m", "init"]);
+    git(
+        project,
+        &["clone", "-q", ".", dest.to_str().expect("utf-8 path")],
+    );
+}
+
+/// Rewrite a project's state to the v0.8.0 layout: git-ignored baseline cache.
+fn downgrade_to_cached_baseline(project: &std::path::Path) {
+    let state = project.join(".dex");
+    std::fs::create_dir_all(state.join("cache")).unwrap();
+    std::fs::rename(
+        state.join("baseline.json"),
+        state.join("cache/baseline.json"),
+    )
+    .unwrap();
+    std::fs::write(state.join(".gitignore"), "cache/\n").unwrap();
+}
+
+#[test]
+fn update_works_from_a_fresh_clone() {
+    let (base, project, templates) =
+        init_demo_project(&[("config.yml", "version: 1\n"), ("mine.txt", "original\n")]);
+    std::fs::write(project.join("mine.txt"), "edited\n").unwrap();
+    let clone = base.path().join("teammate");
+    commit_and_clone(&project, &clone);
+
+    write_demo_template(
+        &templates,
+        "0.2.0",
+        &[("config.yml", "version: 2\n"), ("mine.txt", "original\n")],
+    );
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&clone)
+        .assert()
+        .success();
+
+    let read = |f: &str| std::fs::read_to_string(clone.join(f)).unwrap();
+    assert_eq!(read("config.yml"), "version: 2\n");
+    assert_eq!(read("mine.txt"), "edited\n");
+}
+
+#[test]
+fn update_migrates_cached_baseline_even_when_up_to_date() {
+    let (_base, project, _templates) = init_demo_project(&[("config.yml", "version: 1\n")]);
+    downgrade_to_cached_baseline(&project);
+
+    dex()
+        .args(["update", "--dry-run", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+    assert!(
+        !project.join(".dex/baseline.json").exists(),
+        "dry run wrote"
+    );
+
+    let out = dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("commit it"));
+    assert!(project.join(".dex/baseline.json").is_file());
+    assert!(!project.join(".dex/cache").exists());
+}
+
+#[test]
+fn update_without_any_baseline_explains_recovery() {
+    let (base, project, templates) = init_demo_project(&[("config.yml", "version: 1\n")]);
+    downgrade_to_cached_baseline(&project);
+    let clone = base.path().join("teammate");
+    commit_and_clone(&project, &clone);
+    write_demo_template(&templates, "0.2.0", &[("config.yml", "version: 2\n")]);
+
+    let out = dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&clone)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("commit `.dex/`"));
+    assert_eq!(
+        std::fs::read_to_string(clone.join("config.yml")).unwrap(),
+        "version: 1\n"
+    );
+}
+
+/// A teammate on a new machine: no committed baseline, no template cache, and
+/// the recorded commit is older than what a shallow clone brings down.
+#[test]
+fn update_rebuilds_missing_baseline_from_recorded_commit() {
+    let base = tempfile::tempdir().unwrap();
+    let origin = base.path().join("origin");
+    let xdg = base.path().join("xdg");
+    let project = base.path().join("proj");
+    std::fs::create_dir_all(origin.join("demo")).unwrap();
+    std::fs::create_dir_all(xdg.join("dex")).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+
+    let publish = |version: &str, files: &[(&str, &str)]| {
+        write_remote_template(&origin, version, files);
+        git(&origin, &["add", "."]);
+        git(&origin, &["commit", "-q", "-m", version]);
+    };
+    git(&origin, &["init", "-q", "-b", "main"]);
+    publish(
+        "0.1.0",
+        &[("config.yml", "version: 1\n"), ("mine.txt", "a\n")],
+    );
+    // file:// so that git honors --depth, as it does for real remotes.
+    std::fs::write(
+        xdg.join("dex/config.toml"),
+        format!(
+            "[templates]\nremotes = [{{ name = \"demo-remote\", url = \"file://{}\" }}]\n",
+            origin.display()
+        ),
+    )
+    .unwrap();
+    dex()
+        .args(["init", "--template", "demo", "--no-prompt", "--dir"])
+        .arg(&project)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("XDG_CACHE_HOME", base.path().join("cache"))
+        .assert()
+        .success();
+
+    std::fs::write(project.join("mine.txt"), "edited\n").unwrap();
+    downgrade_to_cached_baseline(&project);
+    let clone = base.path().join("teammate");
+    commit_and_clone(&project, &clone);
+    assert!(!clone.join(".dex/cache").exists());
+
+    publish(
+        "0.2.0",
+        &[("config.yml", "version: 2\n"), ("mine.txt", "a\n")],
+    );
+    publish(
+        "0.3.0",
+        &[("config.yml", "version: 3\n"), ("mine.txt", "a\n")],
+    );
+
+    dex()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&clone)
+        .env("XDG_CONFIG_HOME", base.path().join("empty"))
+        .env("XDG_CACHE_HOME", base.path().join("teammate-cache"))
+        .assert()
+        .success();
+
+    let read = |f: &str| std::fs::read_to_string(clone.join(f)).unwrap();
+    assert_eq!(read("config.yml"), "version: 3\n");
+    assert_eq!(read("mine.txt"), "edited\n");
+    assert!(clone.join(".dex/baseline.json").is_file());
 }
 
 fn read_ref(manifest: &std::path::Path) -> String {

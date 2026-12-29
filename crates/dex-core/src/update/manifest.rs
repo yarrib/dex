@@ -1,5 +1,5 @@
 //! Project update state: `.dex/manifest.toml`, `.dex/history.toml`, and the
-//! rendered baseline cache at `.dex/cache/baseline.json`.
+//! rendered baseline at `.dex/baseline.json`.
 
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -19,9 +19,13 @@ const HISTORY_FILE: &str = "history.toml";
 /// rendered sources: linters, type checkers, test collectors and IDE indexers
 /// walk the project tree and would otherwise process a duplicate copy of the
 /// code (many ignore `.gitignore` outside a git repo).
-const BASELINE_FILE: &str = "cache/baseline.json";
-/// Directory layout used by earlier builds; removed when the cache is rewritten.
-const LEGACY_BASELINE_DIR: &str = "cache/baseline";
+///
+/// It is committed with the project: every clone needs it as the merge base,
+/// and it must always move together with the `ref` in the manifest.
+const BASELINE_FILE: &str = "baseline.json";
+/// Git-ignored cache used by earlier builds; removed when the baseline is
+/// next written. It exists only on the machine that ran the last init/update.
+const LEGACY_CACHE_DIR: &str = "cache";
 /// Current `.dex/manifest.toml` schema version.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -193,7 +197,7 @@ pub fn save_state_manifest(project_dir: &Path, manifest: &StateManifest) -> Resu
 
     let mut lines = vec![
         "# dex project state — written by `dex init`, updated by `dex update`.".to_string(),
-        "# Commit this file; `.dex/cache/` is ignored via `.dex/.gitignore`.".to_string(),
+        "# Commit the whole `.dex/` directory so every clone can run `dex update`.".to_string(),
         format!("schema_version = {}", manifest.schema_version),
         String::new(),
         "[template]".to_string(),
@@ -322,13 +326,13 @@ pub fn history_entry_today(
 }
 
 // ---------------------------------------------------------------------------
-// Baseline cache
+// Baseline
 // ---------------------------------------------------------------------------
 
-/// Write the rendered baseline to `.dex/cache/baseline.json`, replacing any
-/// previous one. The cache is always rewritten whole so it can never mix files
-/// from two template versions.
-pub fn write_baseline_cache(project_dir: &Path, tree: &RenderedTree) -> Result<(), DexError> {
+/// Write the rendered baseline to `.dex/baseline.json`, replacing any previous
+/// one. It is always rewritten whole so it can never mix files from two
+/// template versions. Pretty-printed so diffs are one line per template file.
+pub fn write_baseline(project_dir: &Path, tree: &RenderedTree) -> Result<(), DexError> {
     let path = baseline_path(project_dir);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|source| DexError::Io {
@@ -337,18 +341,19 @@ pub fn write_baseline_cache(project_dir: &Path, tree: &RenderedTree) -> Result<(
         })?;
     }
 
-    let json = serde_json::to_string(tree).map_err(|e| {
+    let mut json = serde_json::to_string_pretty(tree).map_err(|e| {
         DexError::Update(UpdateError::BaselineUnavailable(format!(
             "could not serialize baseline: {e}"
         )))
     })?;
+    json.push('\n');
     std::fs::write(&path, json).map_err(|source| DexError::Io {
         path: path.clone(),
         source,
     })?;
 
-    // Clean up the directory-of-sources layout from earlier builds.
-    let legacy = state_dir(project_dir).join(LEGACY_BASELINE_DIR);
+    // Clean up the git-ignored cache from earlier builds.
+    let legacy = state_dir(project_dir).join(LEGACY_CACHE_DIR);
     if legacy.is_dir() {
         std::fs::remove_dir_all(&legacy).map_err(|source| DexError::Io {
             path: legacy.clone(),
@@ -358,17 +363,33 @@ pub fn write_baseline_cache(project_dir: &Path, tree: &RenderedTree) -> Result<(
     Ok(())
 }
 
-/// Read the baseline cache back, if present.
-pub fn load_baseline_cache(project_dir: &Path) -> Result<Option<RenderedTree>, DexError> {
-    let path = baseline_path(project_dir);
-    let content = match std::fs::read_to_string(&path) {
+/// Read the committed baseline, if present.
+pub fn load_baseline(project_dir: &Path) -> Result<Option<RenderedTree>, DexError> {
+    read_baseline(&baseline_path(project_dir))
+}
+
+/// Read the git-ignored baseline cache written by earlier builds, if present.
+pub fn load_legacy_baseline(project_dir: &Path) -> Result<Option<RenderedTree>, DexError> {
+    let path = state_dir(project_dir)
+        .join(LEGACY_CACHE_DIR)
+        .join(BASELINE_FILE);
+    read_baseline(&path)
+}
+
+fn read_baseline(path: &Path) -> Result<Option<RenderedTree>, DexError> {
+    let content = match std::fs::read_to_string(path) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(DexError::Io { path, source }),
+        Err(source) => {
+            return Err(DexError::Io {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
     };
     let tree = serde_json::from_str(&content).map_err(|e| {
         DexError::Update(UpdateError::BaselineUnavailable(format!(
-            "corrupt baseline cache at {}: {e}",
+            "{} is not valid JSON, possibly an unresolved git merge: {e}",
             path.display()
         )))
     })?;
@@ -379,23 +400,14 @@ pub fn load_baseline_cache(project_dir: &Path) -> Result<Option<RenderedTree>, D
 // Init-time state write
 // ---------------------------------------------------------------------------
 
-/// Write the full `.dex/` state for a freshly generated project: manifest,
-/// `.gitignore` (ignoring `cache/`), an empty history file, and — when a
-/// rendered baseline is provided — the offline baseline cache.
+/// Write the full `.dex/` state for a freshly generated project: manifest, an
+/// empty history file, and — when provided — the rendered baseline.
 pub fn write_project_state(
     project_dir: &Path,
     manifest: &StateManifest,
     baseline: Option<&RenderedTree>,
 ) -> Result<(), DexError> {
     save_state_manifest(project_dir, manifest)?;
-
-    let gitignore = state_dir(project_dir).join(".gitignore");
-    if !gitignore.exists() {
-        std::fs::write(&gitignore, "cache/\n").map_err(|source| DexError::Io {
-            path: gitignore.clone(),
-            source,
-        })?;
-    }
 
     let history = history_path(project_dir);
     if !history.exists() {
@@ -406,7 +418,7 @@ pub fn write_project_state(
     }
 
     if let Some(tree) = baseline {
-        write_baseline_cache(project_dir, tree)?;
+        write_baseline(project_dir, tree)?;
     }
 
     Ok(())
@@ -452,7 +464,7 @@ pub fn build_state_manifest(
     }
 }
 
-/// Record the full `.dex/` state (manifest + history + baseline cache) for a
+/// Record the full `.dex/` state (manifest + history + baseline) for a
 /// project just scaffolded from `template` with `variables`. One call for
 /// every scaffold entry point (`dex init`, the MCP `scaffold_project` tool).
 pub fn record_project_state(
@@ -600,51 +612,47 @@ mod tests {
 
         assert!(manifest_path(dir.path()).is_file());
         assert!(history_path(dir.path()).is_file());
-        assert_eq!(
-            std::fs::read_to_string(state_dir(dir.path()).join(".gitignore")).unwrap(),
-            "cache/\n"
-        );
         assert!(baseline_path(dir.path()).is_file());
         // No rendered source files land in the project tree.
-        assert!(!state_dir(dir.path()).join("cache/baseline").exists());
+        assert!(!state_dir(dir.path()).join("cache").exists());
 
-        let cached = load_baseline_cache(dir.path()).unwrap().unwrap();
+        let cached = load_baseline(dir.path()).unwrap().unwrap();
         assert_eq!(cached, tree);
     }
 
     #[test]
-    fn baseline_cache_removes_legacy_source_dir() {
+    fn baseline_write_removes_legacy_cache() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = state_dir(dir.path()).join("cache/baseline/tests");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join("test_x.py"), "import os\n").unwrap();
 
-        write_baseline_cache(dir.path(), &RenderedTree::default()).unwrap();
+        write_baseline(dir.path(), &RenderedTree::default()).unwrap();
 
         assert!(baseline_path(dir.path()).is_file());
         assert!(
-            !state_dir(dir.path()).join("cache/baseline").exists(),
-            "legacy rendered-source baseline dir should be removed"
+            !state_dir(dir.path()).join("cache").exists(),
+            "legacy cache should be removed"
         );
     }
 
     #[test]
-    fn baseline_cache_is_replaced_whole() {
+    fn baseline_is_replaced_whole() {
         let dir = tempfile::tempdir().unwrap();
 
         let mut files = BTreeMap::new();
         files.insert(std::path::PathBuf::from("old.txt"), "old\n".to_string());
-        write_baseline_cache(dir.path(), &RenderedTree { files }).unwrap();
+        write_baseline(dir.path(), &RenderedTree { files }).unwrap();
 
         let mut files = BTreeMap::new();
         files.insert(std::path::PathBuf::from("new.txt"), "new\n".to_string());
-        write_baseline_cache(dir.path(), &RenderedTree { files }).unwrap();
+        write_baseline(dir.path(), &RenderedTree { files }).unwrap();
 
-        let cached = load_baseline_cache(dir.path()).unwrap().unwrap();
+        let cached = load_baseline(dir.path()).unwrap().unwrap();
         assert!(cached.files.contains_key(std::path::Path::new("new.txt")));
         assert!(
             !cached.files.contains_key(std::path::Path::new("old.txt")),
-            "stale baseline file survived a cache rewrite"
+            "stale file survived a baseline rewrite"
         );
     }
 

@@ -217,7 +217,7 @@ pub fn run(args: InitArgs) -> Result<(), DexError> {
         );
     }
 
-    // Record `.dex/` state (manifest + history + baseline cache) so this
+    // Record `.dex/` state (manifest + history + baseline) so this
     // project can later be re-synced with `dex update`. Non-fatal: a scaffold
     // that succeeded shouldn't be lost because state-recording hit an error.
     {

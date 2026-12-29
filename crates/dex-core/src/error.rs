@@ -61,7 +61,7 @@ pub enum UpdateError {
     RefResolution { git_ref: String, message: String },
 
     #[error(
-        "old baseline unavailable ({0}) — restore .dex/cache/ from a teammate or pass --ref to pick an explicit target"
+        "cannot tell your edits from the template's ({0}) — on the machine that last ran `dex init` or `dex update` here, run `dex update` with this version and commit `.dex/`"
     )]
     BaselineUnavailable(String),
 

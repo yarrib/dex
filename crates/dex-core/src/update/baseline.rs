@@ -1,7 +1,7 @@
 //! Acquire the "old" and "new" rendered baselines an update diffs between.
 //!
-//! - **old baseline** (`A`): read from `.dex/cache/baseline.json`, the tree that
-//!   was rendered at the currently-recorded ref. Reading the cache — rather
+//! - **old baseline** (`A`): read from `.dex/baseline.json`, the tree that was
+//!   rendered at the currently-recorded ref. Reading the committed file — rather
 //!   than re-rendering an old template that may no longer exist — is what makes
 //!   updates work offline and for embedded templates whose old version is gone.
 //! - **new template**: loaded from the recorded source so it can be rendered
@@ -11,15 +11,16 @@
 //! top of this in a later step; here a remote source is loaded from its local
 //! cache clone, and its ref is the clone's current HEAD.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use crate::config::{RemoteSource, remote_cache_dir, resolve_remote};
 use crate::error::{DexError, UpdateError};
-use crate::scaffold::RenderedTree;
+use crate::scaffold::{RenderedTree, render_tree};
 use crate::template::registry::load_template;
 use crate::template::{Template, TemplateSource};
-use crate::update::manifest::{StateManifest, load_baseline_cache};
-use crate::update::remote::{fetch_updates, load_template_at_ref, target_refish};
+use crate::update::manifest::{StateManifest, load_baseline, load_legacy_baseline};
+use crate::update::remote::{ensure_commit, fetch_updates, load_template_at_ref, target_refish};
 use crate::update::{SourceKind, TemplateState};
 
 /// The template at the update target, plus the ref it resolved to.
@@ -28,18 +29,79 @@ pub struct ResolvedTemplate {
     pub new_ref: String,
 }
 
-/// Read the old rendered baseline (`A`) from the project's cache.
+/// The old rendered baseline (`A`) and how it was obtained.
+pub struct OldBaseline {
+    pub tree: RenderedTree,
+    /// True when `.dex/baseline.json` was missing and the tree came from a
+    /// fallback, so it still needs to be written for other clones to use.
+    pub recovered: bool,
+}
+
+/// Load the old rendered baseline (`A`).
 ///
-/// Errors with [`UpdateError::BaselineUnavailable`] if the cache is missing —
-/// without it there's nothing to diff local edits against, and re-rendering the
-/// old template revision is not always possible.
-pub fn load_old_baseline(project_dir: &std::path::Path) -> Result<RenderedTree, DexError> {
-    match load_baseline_cache(project_dir)? {
-        Some(tree) => Ok(tree),
-        None => Err(DexError::Update(UpdateError::BaselineUnavailable(
-            "no rendered baseline at .dex/cache/baseline.json".to_string(),
-        ))),
+/// Normally this is the committed `.dex/baseline.json`. Projects generated
+/// before that file was committed fall back to, in order:
+///
+/// 1. remote templates: re-rendering the recorded commit. Preferred over the
+///    cache, which goes stale when someone else's update is pulled.
+/// 2. the git-ignored cache left on the machine that generated the project.
+pub fn load_old_baseline(
+    project_dir: &Path,
+    manifest: &StateManifest,
+) -> Result<OldBaseline, DexError> {
+    if let Some(tree) = load_baseline(project_dir)? {
+        return Ok(OldBaseline {
+            tree,
+            recovered: false,
+        });
     }
+
+    let rebuilt = match manifest.template.source {
+        SourceKind::Remote => Some(rebuild_remote_baseline(manifest)),
+        SourceKind::Embedded | SourceKind::Directory => None,
+    };
+    if let Some(Ok(tree)) = rebuilt {
+        return Ok(OldBaseline {
+            tree,
+            recovered: true,
+        });
+    }
+
+    if let Some(tree) = load_legacy_baseline(project_dir)? {
+        return Ok(OldBaseline {
+            tree,
+            recovered: true,
+        });
+    }
+
+    let reason = match rebuilt {
+        Some(Err(e)) => format!("no .dex/baseline.json, and rebuilding it failed: {e}"),
+        _ => "no .dex/baseline.json".to_string(),
+    };
+    Err(DexError::Update(UpdateError::BaselineUnavailable(reason)))
+}
+
+/// Re-render a remote template at the recorded commit with the recorded
+/// answers, reproducing what was generated at the last init/update.
+fn rebuild_remote_baseline(manifest: &StateManifest) -> Result<RenderedTree, DexError> {
+    let state = &manifest.template;
+    let cache = ensure_remote_cache(state)?;
+    ensure_commit(&cache, &state.git_ref);
+    let template = load_template_at_ref(&cache, &state.name, &state.git_ref)?.template;
+
+    let mut variables: HashMap<String, minijinja::Value> = manifest
+        .answers
+        .iter()
+        .map(|(name, value)| (name.clone(), minijinja::Value::from_serialize(value)))
+        .collect();
+    for spec in &template.variables {
+        if let Some(default) = &spec.default {
+            variables
+                .entry(spec.name.clone())
+                .or_insert_with(|| minijinja::Value::from_serialize(default));
+        }
+    }
+    render_tree(&template, &variables)
 }
 
 /// Load the template at the update target and resolve the ref it corresponds to.
@@ -87,6 +149,30 @@ fn resolve_remote_template(
     state: &TemplateState,
     explicit_ref: Option<&str>,
 ) -> Result<ResolvedTemplate, DexError> {
+    let cache = ensure_remote_cache(state)?;
+
+    let online = fetch_updates(&cache);
+    let refish = target_refish(&cache, explicit_ref);
+
+    let revision = load_template_at_ref(&cache, &state.name, &refish).map_err(|e| {
+        // Distinguish "we're offline and the ref isn't cached" from other errors.
+        if !online {
+            DexError::Update(UpdateError::Offline(format!(
+                "could not resolve '{refish}' from the local cache while offline"
+            )))
+        } else {
+            e
+        }
+    })?;
+
+    Ok(ResolvedTemplate {
+        template: revision.template,
+        new_ref: revision.sha,
+    })
+}
+
+/// Path of the local cache clone for a remote template, cloning it if missing.
+fn ensure_remote_cache(state: &TemplateState) -> Result<PathBuf, DexError> {
     // The cache clone is keyed by the configured remote name, recorded at init.
     let remote_name = state.remote_name.clone().ok_or_else(|| {
         DexError::Update(UpdateError::RefResolution {
@@ -113,23 +199,5 @@ fn resolve_remote_template(
             cache.display()
         ))));
     }
-
-    let online = fetch_updates(&cache);
-    let refish = target_refish(&cache, explicit_ref);
-
-    let revision = load_template_at_ref(&cache, &state.name, &refish).map_err(|e| {
-        // Distinguish "we're offline and the ref isn't cached" from other errors.
-        if !online {
-            DexError::Update(UpdateError::Offline(format!(
-                "could not resolve '{refish}' from the local cache while offline"
-            )))
-        } else {
-            e
-        }
-    })?;
-
-    Ok(ResolvedTemplate {
-        template: revision.template,
-        new_ref: revision.sha,
-    })
+    Ok(cache)
 }

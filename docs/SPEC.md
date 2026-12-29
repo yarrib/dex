@@ -93,8 +93,8 @@ dex run <task> [-- <extra-args>]
 
 dex update [--ref <ref>] [--dry-run] [--no-prompt] [--dir <path>]
     Re-apply template changes to an already-generated project without clobbering
-    local edits. Renders the template at the recorded ref (from the baseline
-    cache) and at the target ref with the stored answers, then performs a
+    local edits. Renders the template at the recorded ref (from the committed
+    baseline) and at the target ref with the stored answers, then performs a
     per-file 3-way merge into the working tree (base = old render, ours = working
     tree, theirs = new render). Clean hunks apply automatically; conflicts are
     written with standard git conflict markers to resolve by hand (exit 0 — a
@@ -270,12 +270,11 @@ dex init --template default --standards ./org-standards.toml
 .dex/
   manifest.toml        # template source, ref, answers, and update hooks
   history.toml         # append-only log of applied updates
-  .gitignore           # ignores cache/
-  cache/baseline.json  # the template rendered at the recorded ref (offline baseline)
+  baseline.json        # the template rendered at the recorded ref (merge base)
 ```
 
-`manifest.toml` and `history.toml` are meant to be committed; `cache/` is
-ignored. `manifest.toml` records the template `source` (embedded/directory/
+All of `.dex/` is meant to be committed, so `dex update` works from any clone.
+`manifest.toml` records the template `source` (embedded/directory/
 remote), the `ref` (a commit SHA for remote sources, the template version for
 embedded/directory sources), and the typed `[answers]` used at generation, so
 updates replay with the same answers and gate `[[files]]` conditions correctly.

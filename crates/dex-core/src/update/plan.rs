@@ -9,10 +9,10 @@ use std::path::Path;
 
 use crate::error::DexError;
 use crate::scaffold::{RenderedTree, render_tree};
-use crate::update::baseline::{ResolvedTemplate, load_old_baseline};
+use crate::update::baseline::{OldBaseline, ResolvedTemplate, load_old_baseline};
 use crate::update::manifest::{
     StateManifest, TemplateState, UpdateHooks, append_history, history_entry_today,
-    save_state_manifest, typed_answers, write_baseline_cache,
+    save_state_manifest, typed_answers, write_baseline,
 };
 use crate::update::merge::{FileAction, FileChange, merge_trees};
 use crate::update::report::UpdateReport;
@@ -23,8 +23,11 @@ pub struct UpdatePlan {
     pub changes: Vec<FileChange>,
     pub new_ref: String,
     pub new_version: Option<String>,
-    /// The new render (`B`) — becomes the refreshed baseline cache on apply.
+    /// The new render (`B`) — becomes the baseline on apply.
     pub new_tree: RenderedTree,
+    /// The old render, when it had to be recovered because the project has no
+    /// committed baseline yet. See [`save_recovered_baseline`].
+    pub recovered_baseline: Option<RenderedTree>,
     /// Answers to persist (existing + any newly-answered variables).
     pub new_answers: BTreeMap<String, toml::Value>,
     /// Hooks carried forward from the new template.
@@ -46,7 +49,10 @@ pub fn plan_update(
     resolved: &ResolvedTemplate,
     variables: &HashMap<String, minijinja::Value>,
 ) -> Result<UpdatePlan, DexError> {
-    let old = load_old_baseline(project_dir)?;
+    let OldBaseline {
+        tree: old,
+        recovered,
+    } = load_old_baseline(project_dir, manifest)?;
     let new_tree = render_tree(&resolved.template, variables)?;
 
     // Base = A (old render), ours = working tree, theirs = B (new render).
@@ -70,13 +76,23 @@ pub fn plan_update(
         new_ref: resolved.new_ref.clone(),
         new_version: Some(resolved.template.meta.version.clone()),
         new_tree,
+        recovered_baseline: recovered.then_some(old),
         new_answers,
         new_hooks,
     })
 }
 
+/// Commit-ready the baseline of a project that predates committed baselines,
+/// for updates that change nothing else. Returns whether a file was written.
+pub fn save_recovered_baseline(project_dir: &Path, plan: &UpdatePlan) -> Result<bool, DexError> {
+    match &plan.recovered_baseline {
+        Some(tree) => write_baseline(project_dir, tree).map(|()| true),
+        None => Ok(false),
+    }
+}
+
 /// Apply a previously computed plan: write/delete files, refresh the baseline
-/// cache and manifest, and append a history entry.
+/// and manifest, and append a history entry.
 pub fn apply_update(
     project_dir: &Path,
     manifest: &StateManifest,
@@ -87,8 +103,8 @@ pub fn apply_update(
         apply_change(project_dir, change)?;
     }
 
-    // Next update diffs against this render, so the cache tracks B.
-    write_baseline_cache(project_dir, &plan.new_tree)?;
+    // Next update diffs against this render, so the baseline tracks B.
+    write_baseline(project_dir, &plan.new_tree)?;
 
     let new_manifest = StateManifest {
         schema_version: manifest.schema_version,
