@@ -2,7 +2,7 @@
 name = "dabs-package"
 description = "[Deprecated — use dabs-platform] Databricks Asset Bundle Python package project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "project_name"
@@ -50,4 +50,4 @@ condition = "include_job"
 
 [on_success]
 run = "uv sync"
-message = "Run `dex run deploy` to deploy to Databricks."
+message = "Run `espal run deploy` to deploy to Databricks."

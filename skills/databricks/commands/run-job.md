@@ -7,8 +7,8 @@ databricks bundle run <job-name>
 # Run with parameters
 databricks bundle run <job-name> --python-params '["--date", "2024-01-01"]'
 
-# Run with dex pass-through (if configured)
-dex db bundle run <job-name>
+# Run with espal pass-through (if configured)
+espal db bundle run <job-name>
 ```
 
 To list available jobs in the bundle:

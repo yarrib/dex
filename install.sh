@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# dex installer
+# espal installer
 # Usage: curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
 # Options:
 #   --platform linux   Force Linux target
@@ -71,10 +71,10 @@ esac
 
 # --- Fetch latest release tag ---
 
-echo "Fetching latest dex release..."
+echo "Fetching latest espal release..."
 
 if command -v curl >/dev/null 2>&1; then
-  TAG="$(curl -sSf "${GITHUB_API}" | grep '"tag_name"' | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/')"
+  TAG="$(curl -sSfL "${GITHUB_API}" | grep '"tag_name"' | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/')"
 elif command -v wget >/dev/null 2>&1; then
   TAG="$(wget -qO- "${GITHUB_API}" | grep '"tag_name"' | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/')"
 else
@@ -90,10 +90,10 @@ fi
 
 # --- Download binary ---
 
-BINARY_NAME="dex-${TARGET}"
+BINARY_NAME="espal-${TARGET}"
 BINARY_URL="${GITHUB_RELEASES}/${TAG}/${BINARY_NAME}"
 
-echo "Installing dex ${TAG} for ${TARGET}..."
+echo "Installing espal ${TAG} for ${TARGET}..."
 
 TMP_FILE="$(mktemp)"
 trap 'rm -f "${TMP_FILE}"' EXIT
@@ -108,12 +108,12 @@ fi
 
 mkdir -p "${INSTALL_DIR}"
 chmod +x "${TMP_FILE}"
-mv "${TMP_FILE}" "${INSTALL_DIR}/dex"
+mv "${TMP_FILE}" "${INSTALL_DIR}/espal"
 
 # --- Verify ---
 
 echo ""
-echo "dex installed to ${INSTALL_DIR}/dex"
+echo "espal installed to ${INSTALL_DIR}/espal"
 
 # Warn if INSTALL_DIR is not on PATH
 case ":${PATH}:" in
@@ -126,14 +126,14 @@ case ":${PATH}:" in
     ;;
 esac
 
-"${INSTALL_DIR}/dex" --version
+"${INSTALL_DIR}/espal" --version
 
 # --- Offer to wire up the MCP server ---
 
-DEX_BIN="${INSTALL_DIR}/dex"
+ESPAL_BIN="${INSTALL_DIR}/espal"
 
 echo ""
-echo "dex ships an MCP server (dex mcp serve) for AI coding assistants"
+echo "espal ships an MCP server (espal mcp serve) for AI coding assistants"
 echo "(Claude Code, Cursor, VS Code/Copilot, Codex, Zed, Antigravity, ...)."
 
 # Only prompt when a terminal is attached. With \`curl ... | sh\` stdin is the
@@ -144,12 +144,12 @@ if [ -r /dev/tty ]; then
   case "${REPLY}" in
     [yY] | [yY][eE][sS])
       # Pass the absolute path so GUI clients don't depend on PATH.
-      "${DEX_BIN}" mcp install --command "${DEX_BIN}" < /dev/tty || true
+      "${ESPAL_BIN}" mcp install --command "${ESPAL_BIN}" < /dev/tty || true
       ;;
     *)
-      echo "Skipped. Wire it up later with: dex mcp install"
+      echo "Skipped. Wire it up later with: espal mcp install"
       ;;
   esac
 else
-  echo "Wire it up with: dex mcp install"
+  echo "Wire it up with: espal mcp install"
 fi

@@ -36,5 +36,5 @@ if (process.env.NODE_ENV === "production") {
 }
 
 app.listen(PORT, () => {
-  console.log(`dex scaffold server listening on port ${PORT}`);
+  console.log(`espal scaffold server listening on port ${PORT}`);
 });

@@ -1,0 +1,17 @@
+# {{ project_name }}
+
+Acme DLT ingestion pipeline, scaffolded from the `acme-etl` org template.
+
+- **Python:** {{ python_version }}
+- **Source:** `{{ source_path }}`
+- **Serverless:** {{ use_serverless | lower }}
+
+## Common tasks
+
+```bash
+espal run test          # run the test suite
+espal run deploy-dev    # test, then deploy the bundle to dev
+espal run deploy-prod   # test, then deploy the bundle to prod
+```
+
+`espal db ...` and `espal dlt ...` pass through to the Databricks CLI.

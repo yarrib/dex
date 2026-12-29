@@ -1,6 +1,6 @@
 # Quickstart
 
-Install dex and scaffold your first project in under a minute.
+Install Espalier and scaffold your first project in under a minute.
 
 ## 1. Install
 
@@ -15,7 +15,7 @@ See [Installation](installation.md) for platform-specific binaries and Windows i
 **Databricks Asset Bundle:**
 
 ```bash
-dex init --template dabs-package --dir my_project
+espal init --template dabs-package --dir my_project
 ```
 
 Prompts:
@@ -31,13 +31,13 @@ Use serverless compute? [y/N]:
 **Plain Python package:**
 
 ```bash
-dex init --template default --dir my_package
+espal init --template default --dir my_package
 ```
 
 **Non-interactive (CI / scripts):**
 
 ```bash
-dex init --template dabs-package --no-prompt --dir my_project
+espal init --template dabs-package --no-prompt --dir my_project
 ```
 
 ## 3. Inspect what was generated
@@ -55,7 +55,7 @@ my_project/
 │   └── test_my_project.py
 ├── databricks.yml
 ├── pyproject.toml
-├── dex.toml
+├── espal.toml
 ├── README.md
 └── .gitignore
 ```
@@ -70,6 +70,6 @@ databricks bundle deploy --target prod
 
 ## Next steps
 
-- [dex init reference](usage/init.md) — all options and template variables
+- [espal init reference](usage/init.md) — all options and template variables
 - [Template reference](usage/templates.md) — what each template generates
-- [dex agent new](usage/agent.md) — scaffold an AI agent project
+- [espal agent new](usage/agent.md) — scaffold an AI agent project

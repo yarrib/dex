@@ -67,13 +67,13 @@ export function VariableForm({ variables, onAction }: Props) {
               onClick={() => handleChange(v.name, !values[v.name])}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${
                 values[v.name]
-                  ? "bg-dex-600/20 border-dex-500/50 text-dex-300"
+                  ? "bg-espal-600/20 border-espal-500/50 text-espal-300"
                   : "bg-gray-900 border-gray-700 text-gray-400"
               }`}
             >
               <div
                 className={`w-4 h-4 rounded border flex items-center justify-center ${
-                  values[v.name] ? "bg-dex-600 border-dex-500" : "border-gray-600"
+                  values[v.name] ? "bg-espal-600 border-espal-500" : "border-gray-600"
                 }`}
               >
                 {values[v.name] && (
@@ -92,7 +92,7 @@ export function VariableForm({ variables, onAction }: Props) {
                   onClick={() => handleChange(v.name, c)}
                   className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
                     values[v.name] === c
-                      ? "bg-dex-600/20 border-dex-500/50 text-dex-300"
+                      ? "bg-espal-600/20 border-espal-500/50 text-espal-300"
                       : "bg-gray-900 border-gray-700 text-gray-400 hover:border-gray-600"
                   }`}
                 >

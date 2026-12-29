@@ -30,7 +30,7 @@ export function RepoPicker({ onAction }: Props) {
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-sm text-gray-400 py-4">
-        <div className="w-4 h-4 border-2 border-dex-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-4 h-4 border-2 border-espal-500 border-t-transparent rounded-full animate-spin" />
         Loading your repositories...
       </div>
     );

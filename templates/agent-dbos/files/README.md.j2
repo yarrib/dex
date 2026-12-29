@@ -10,7 +10,7 @@ model call per step, one side effect per action** — instead of starting over.
 
 ```bash
 {%- if database == 'postgres' %}
-docker compose up -d              # local Postgres for DBOS (or: dex run db-up)
+docker compose up -d              # local Postgres for DBOS (or: espal run db-up)
 {%- else %}
 cp .env.example .env              # fill in LAKEBASE_* and Databricks auth
 {%- endif %}
@@ -91,7 +91,7 @@ simplify `_lakebase_engine()` accordingly.
 ## Deploy to Databricks Apps
 
 ```bash
-databricks bundle validate && dex run deploy
+databricks bundle validate && espal run deploy
 ```
 
 `databricks.yml` includes `resources/app.yml`; `app.yaml` holds the launch command. Set

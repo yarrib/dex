@@ -8,7 +8,7 @@
 
 ## Decision
 
-All templates are standalone. dex renders every file via minijinja. There is no
+All templates are standalone. Espalier renders every file via minijinja. There is no
 dependency on `databricks bundle init` or any external CLI at scaffold time.
 
 The composite mode concept (`[template.dabs]`, `DabsBaseSpec`, `dabs_schema.rs`) has
@@ -23,8 +23,8 @@ template does.
 - Composite mode was never implemented — the wiring from `[template.dabs]` to an
   actual `databricks bundle init` subprocess never existed beyond dead structs.
 - Requiring the Databricks CLI on PATH at scaffold time adds an unnecessary dependency
-  and breaks `dex init` in CI, fresh environments, and Snowflake/non-Databricks contexts.
-- dex templates are already richer than what DABs generates: typed variable specs,
+  and breaks `espal init` in CI, fresh environments, and Snowflake/non-Databricks contexts.
+- espal templates are already richer than what DABs generates: typed variable specs,
   conditional file inclusion, Jinja2 filters, and hooks. Delegating Phase 1 to
   `bundle init` adds complexity without adding capability.
 - Maintaining our own `databricks.yml` stubs is straightforward — the format is
@@ -40,14 +40,14 @@ template does.
 | `DabsPromptMode` | `manifest.rs` | Deleted |
 | `DabsVariableOverride` | `manifest.rs` | Deleted |
 | `dabs` field on `TemplateMetaRaw` | `manifest.rs` | Deleted |
-| `dabs_schema.rs` | `crates/dex-core/src/template/` | Deleted |
+| `dabs_schema.rs` | `crates/espal-core/src/template/` | Deleted |
 | `parse_dabs_composite_manifest` test | `manifest.rs` | Deleted |
 
 ---
 
 ## v0.2 implementation steps
 
-1. **Fix `VariableSpec` prompting** in `dex-cli`:
+1. **Fix `VariableSpec` prompting** in `espal-cli`:
    - Loop over all `template.variables`, prompt for each with type/default/validation
    - Pass full `variables` map to `scaffold()`
 

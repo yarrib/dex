@@ -171,43 +171,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dex-cli"
-version = "0.8.0"
-dependencies = [
- "assert_cmd",
- "clap",
- "console",
- "dex-core",
- "dialoguer",
- "indicatif",
- "minijinja",
- "regex",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "dex-core"
-version = "0.8.0"
-dependencies = [
- "diffy",
- "dirs",
- "include_dir",
- "indexmap",
- "insta",
- "minijinja",
- "regex",
- "serde",
- "serde_json",
- "shellexpand",
- "tempfile",
- "thiserror 2.0.18",
- "toml",
- "walkdir",
-]
-
-[[package]]
 name = "dialoguer"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -277,6 +240,43 @@ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "espal-cli"
+version = "0.8.0"
+dependencies = [
+ "assert_cmd",
+ "clap",
+ "console",
+ "dialoguer",
+ "espal-core",
+ "indicatif",
+ "minijinja",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "espal-core"
+version = "0.8.0"
+dependencies = [
+ "diffy",
+ "dirs",
+ "include_dir",
+ "indexmap",
+ "insta",
+ "minijinja",
+ "regex",
+ "serde",
+ "serde_json",
+ "shellexpand",
+ "tempfile",
+ "thiserror 2.0.18",
+ "toml",
+ "walkdir",
 ]
 
 [[package]]

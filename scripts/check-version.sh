@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verify the workspace version is valid for the tag-driven release flow:
-#   - dex-core and dex-cli versions agree
+#   - espal-core and espal-cli versions agree
 #   - the version is not behind the latest released tag (a version behind the
 #     latest tag would make tag-on-merge.yml a silent no-op on merge)
 #
@@ -11,11 +11,11 @@ set -euo pipefail
 
 ver() { grep -m1 '^version = ' "$1" | sed 's/version = "\(.*\)"/\1/'; }
 
-cli_ver="$(ver crates/dex-cli/Cargo.toml)"
-core_ver="$(ver crates/dex-core/Cargo.toml)"
+cli_ver="$(ver crates/espal-cli/Cargo.toml)"
+core_ver="$(ver crates/espal-core/Cargo.toml)"
 
 if [ "$cli_ver" != "$core_ver" ]; then
-    echo "error: version mismatch — dex-cli is $cli_ver but dex-core is $core_ver" >&2
+    echo "error: version mismatch — espal-cli is $cli_ver but espal-core is $core_ver" >&2
     echo "       Bump both together: bash scripts/bump-version.sh <patch|minor|major>" >&2
     exit 1
 fi

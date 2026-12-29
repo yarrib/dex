@@ -1,6 +1,6 @@
 # Built-in Templates
 
-dex ships a family of built-in templates, embedded in the binary at compile time. All support `--no-prompt` for CI/scripting use.
+Espalier ships a family of built-in templates, embedded in the binary at compile time. All support `--no-prompt` for CI/scripting use.
 
 ## Choosing a template
 
@@ -28,7 +28,7 @@ components gated by boolean variables. Pick a profile with `--preset`; interacti
 is the power-user path.
 
 ```bash
-dex init -t dabs-platform --preset data_eng \
+espal init -t dabs-platform --preset data_eng \
     --presets-file templates/dabs-platform/presets.toml --dir my_bundle
 ```
 
@@ -47,13 +47,13 @@ dex init -t dabs-platform --preset data_eng \
 `include_react`, plus `shared_code_source` (`none`/`workspace`/`path`/`wheel`).
 
 **Generated files:** always emits `pyproject.toml`, `databricks.yml` (dev/staging/prod),
-`dex.toml`, a base job, `src/`, `tests/`, and `.github/workflows/{ci,cd}.yml` that call
+`espal.toml`, a base job, `src/`, `tests/`, and `.github/workflows/{ci,cd}.yml` that call
 your org's central reusable workflows (`central_ci_ref` / `central_cd_ref`). Each enabled
 component adds its own gated directory (`pipeline/`, `ml/`, `serving_rt/`, `serving_batch/`,
 `observability/`, `agent/`, `app/`, `lakebase/`, `frontend/`).
 
 > **Distribution:** point an org registry at this template with `[[templates.remotes]]`
-> in `~/.config/dex/config.toml`, and ship org constants via `standards.toml`. See the
+> in `~/.config/espal/config.toml`, and ship org constants via `standards.toml`. See the
 > template's own README (`templates/dabs-platform/README.md`).
 
 ---
@@ -67,9 +67,9 @@ side effect per action. It sits beside `agent-openai` / `agent-anthropic` / `age
 scaffold the agent logic but not its orchestration.
 
 ```bash
-dex init --template agent-dbos --dir my_agent
-dex agent new --runtime durable --sdk anthropic      # same template, llm_sdk preset
-dex init -t agent-dbos --no-prompt --answers answers.toml
+espal init --template agent-dbos --dir my_agent
+espal agent new --runtime durable --sdk anthropic      # same template, llm_sdk preset
+espal init -t agent-dbos --no-prompt --answers answers.toml
 ```
 
 **When to use:** runs longer than one request — multi-step tool use, background jobs, anything
@@ -113,7 +113,7 @@ tests/                      # fake LLM; crash tests kill a real worker process
 evals/                      # runner.py + cases/*.json
 docker-compose.yml          # local Postgres 16                    (database = postgres)
 databricks.yml, app.yaml, resources/app.yml                        (deploy_target = databricks_app)
-dbos-config.yaml, dex.toml, AGENTS.md, CLAUDE.md, README.md, .env.example
+dbos-config.yaml, espal.toml, AGENTS.md, CLAUDE.md, README.md, .env.example
 .claude/skills/durable-workflows/SKILL.md   # replay rules for coding assistants (when `claude` in ai_tools)
 ```
 
@@ -139,7 +139,7 @@ A minimal Python package for general-purpose development.
 **When to use:** Prototyping, standalone scripts, or non-Databricks Python projects. No DABs config included.
 
 ```bash
-dex init --template default --dir my_package
+espal init --template default --dir my_package
 ```
 
 **Variables:**
@@ -177,7 +177,7 @@ A full Databricks Asset Bundle Python package. The go-to template for production
 **When to use:** Any Databricks job that runs Python code — ETL scripts, batch jobs, data quality checks. Includes multi-target deploy config (dev/staging/prod) out of the box.
 
 ```bash
-dex init --template dabs-package --dir my_project
+espal init --template dabs-package --dir my_project
 ```
 
 **Variables:**
@@ -220,7 +220,7 @@ A DLT (Delta Live Tables) pipeline project with Autoloader ingestion.
 **When to use:** Streaming or batch ingestion pipelines where data arrives in cloud storage and needs to be loaded into Delta tables. Autoloader handles schema inference and file tracking automatically.
 
 ```bash
-dex init --template dabs-etl --dir my_pipeline
+espal init --template dabs-etl --dir my_pipeline
 ```
 
 **Variables:**
@@ -263,7 +263,7 @@ An MLflow training project with model registry integration and optional model se
 **When to use:** Supervised ML workflows — feature engineering, training, evaluation, and registration to Unity Catalog model registry. Optionally deploys a real-time serving endpoint.
 
 ```bash
-dex init --template dabs-ml --dir my_model
+espal init --template dabs-ml --dir my_model
 ```
 
 **Variables:**
@@ -308,7 +308,7 @@ An AI agent project using `mlflow.pyfunc` for packaging and Databricks model ser
 **When to use:** Building a custom AI agent or LLM-powered application that needs to be deployed as a Databricks model serving endpoint. Optionally includes a vector search retriever for RAG patterns.
 
 ```bash
-dex init --template dabs-aiagent --dir my_agent
+espal init --template dabs-aiagent --dir my_agent
 ```
 
 **Variables:**

@@ -23,7 +23,7 @@ export function FilePreview({ files, onAction }: Props) {
         </span>
         <button
           onClick={() => setExpandTree(!expandTree)}
-          className="text-xs text-dex-400 hover:text-dex-300"
+          className="text-xs text-espal-400 hover:text-espal-300"
         >
           {expandTree ? "Collapse" : "Expand"}
         </button>
@@ -128,13 +128,13 @@ function TreeNode({
             <button
               onClick={() => entry.path && onSelect(entry.path)}
               className={`flex items-center gap-1.5 w-full px-2 py-0.5 text-left text-xs rounded hover:bg-gray-800/50 ${
-                isSelected ? "bg-dex-900/30 text-dex-300" : "text-gray-400"
+                isSelected ? "bg-espal-900/30 text-espal-300" : "text-gray-400"
               }`}
               style={{ paddingLeft: `${depth * 16 + 8}px` }}
               disabled={isDir}
             >
               {isDir ? (
-                <svg className="w-3.5 h-3.5 text-dex-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-3.5 h-3.5 text-espal-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                 </svg>
               ) : (

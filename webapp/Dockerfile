@@ -1,6 +1,6 @@
-# Multi-stage build for dex scaffold web app.
+# Multi-stage build for espal scaffold web app.
 # Build from the REPO ROOT so templates are accessible:
-#   docker build -f webapp/Dockerfile -t dex-scaffold .
+#   docker build -f webapp/Dockerfile -t espal-scaffold .
 
 # ── Stage 1: Build frontend ─────────────────────────────────────────
 FROM node:22-alpine AS frontend-build

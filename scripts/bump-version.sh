@@ -12,8 +12,8 @@
 set -euo pipefail
 
 CARGO_FILES=(
-    "crates/dex-core/Cargo.toml"
-    "crates/dex-cli/Cargo.toml"
+    "crates/espal-core/Cargo.toml"
+    "crates/espal-cli/Cargo.toml"
 )
 
 current_version() {

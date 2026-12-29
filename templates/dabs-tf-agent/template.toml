@@ -2,7 +2,7 @@
 name = "dabs-tf-agent"
 description = "Databricks Asset Bundle Terraform agent — agentic IaC that drafts & updates Terraform and opens PRs (GitHub or Azure DevOps), OBO user / managed-identity auth, MLflow-traced"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 # --- Identity ---------------------------------------------------------------
 

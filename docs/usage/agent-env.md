@@ -1,21 +1,21 @@
-# dex agent-env init
+# espal agent-env init
 
 Generate a reproducible, non-interactive dev environment for coding agents
-from a `dex.agent-env.toml` manifest.
+from a `espal.agent-env.toml` manifest.
 
 ## Synopsis
 
 ```
-dex agent-env init [--dir <path>] [--dry-run]
+espal agent-env init [--dir <path>] [--dry-run]
 ```
 
 ## Overview
 
 Running coding agents (Claude Code, etc.) against Databricks + Azure projects
 usually means manual, per-project setup: interactive auth, ad-hoc devcontainers,
-no standard verify step. `dex agent-env` turns that setup into scaffolded,
+no standard verify step. `espal agent-env` turns that setup into scaffolded,
 versioned, reviewable config — a project declares what it needs once, in
-`dex.agent-env.toml` at the project root, and `dex agent-env init` generates:
+`espal.agent-env.toml` at the project root, and `espal agent-env init` generates:
 
 - `.devcontainer/devcontainer.json` + `.devcontainer/Dockerfile` — a pinned
   base image, any extra apt packages, and a `postCreateCommand` that clones
@@ -33,9 +33,9 @@ run — it never hand-patches an existing file — and reports each as created,
 updated, or unchanged. Re-run it any time you edit the manifest.
 
 This composes with (doesn't replace) `databricks.yml` / Databricks Asset
-Bundles — `dex agent-env` only manages the dev-environment and verify layer.
+Bundles — `espal agent-env` only manages the dev-environment and verify layer.
 
-## Manifest schema (`dex.agent-env.toml`)
+## Manifest schema (`espal.agent-env.toml`)
 
 | Section | Field | Required | Description |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Bundles — `dex agent-env` only manages the dev-environment and verify layer.
 ## Worked example
 
 ```toml
-# dex.agent-env.toml
+# espal.agent-env.toml
 version = 1
 
 [base]
@@ -98,17 +98,17 @@ schedule = "nightly"
 
 ```bash
 # Preview what would be written
-dex agent-env init --dry-run
+espal agent-env init --dry-run
 
 # Generate the environment
-dex agent-env init
+espal agent-env init
 ```
 
 ## Generated structure
 
 ```
 my-project/
-├── dex.agent-env.toml           # manifest (hand-authored)
+├── espal.agent-env.toml           # manifest (hand-authored)
 ├── .devcontainer/
 │   ├── devcontainer.json        # pinned image, repo clones, env forwarding
 │   ├── Dockerfile                # base image + apt packages
@@ -129,7 +129,7 @@ rather than a short-lived access token going stale mid-session. It fails
 loudly (non-zero exit, clear stderr message) if either env var is unset or
 the token exchange fails; it never silently no-ops. The secret does land in
 plaintext in `~/.databrickscfg` (mode `600`) — that's inherent to how the
-Databricks CLI consumes `oauth-m2m` profiles, not a dex shortcut.
+Databricks CLI consumes `oauth-m2m` profiles, not a Espalier shortcut.
 
 **Security note:** scope the service principal to a sandbox catalog/schema
 (`[auth.scope]`), not the full workspace — least privilege. The devcontainer's
@@ -145,13 +145,13 @@ must run even if an earlier step failed). The script's exit code is `0` only
 if every non-`always` step succeeded.
 
 **Trust boundary:** `verify.steps[].run` is interpolated as raw shell with no
-escaping — the same trust boundary that already exists for `dex.toml`'s
-`[tasks.*].command`. dex trusts the project's own manifest; it isn't a
+escaping — the same trust boundary that already exists for `espal.toml`'s
+`[tasks.*].command`. Espalier trusts the project's own manifest; it isn't a
 sandbox for untrusted input.
 
 ## Idempotency
 
-Re-running `dex agent-env init` after editing the manifest regenerates every
+Re-running `espal agent-env init` after editing the manifest regenerates every
 generated file from scratch and reports each as `created`, `updated`, or
 `unchanged` — never a manual patch, never drift. `--dry-run` shows the same
 summary without writing anything.

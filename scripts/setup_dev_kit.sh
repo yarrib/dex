@@ -66,11 +66,11 @@ EOF
   fi
 fi
 
-# 2. Infer profile from dex.toml template (covers `dex init`-ed projects)
+# 2. Infer profile from espal.toml template (covers `espal init`-ed projects)
 if [ -z "${DEVKIT_PROFILE}" ]; then
-  _DEX_TOML="${REPO_ROOT}/dex.toml"
-  if [ -f "${_DEX_TOML}" ] && command -v python3 >/dev/null 2>&1; then
-    _tmpl="$(python3 - "${_DEX_TOML}" <<'EOF'
+  _ESPAL_TOML="${REPO_ROOT}/espal.toml"
+  if [ -f "${_ESPAL_TOML}" ] && command -v python3 >/dev/null 2>&1; then
+    _tmpl="$(python3 - "${_ESPAL_TOML}" <<'EOF'
 import sys
 path = sys.argv[1] if len(sys.argv) > 1 else ""
 try:
@@ -174,9 +174,9 @@ bash <(curl -fsSL "${AI_DEV_KIT_RAW_BASE}/install.sh")
 # Vendor skills into skills/databricks/
 #
 # Copies installed skill markdown files into the versioned skills/databricks/
-# directory so `dex skills sync` can distribute them to any assistant via
-# the standard dex skills machinery.  This makes ai-dev-kit a *source* for
-# the dex skills system rather than a parallel install path.
+# directory so `espal skills sync` can distribute them to any assistant via
+# the standard espal skills machinery.  This makes ai-dev-kit a *source* for
+# the espal skills system rather than a parallel install path.
 # ---------------------------------------------------------------------------
 
 _vendor_from() {
@@ -195,7 +195,7 @@ _vendor_from() {
 }
 
 # ai-dev-kit places project-scope skills in tool-specific dirs;
-# we unify them into skills/databricks/ for dex to manage
+# we unify them into skills/databricks/ for espal to manage
 _AIDEVKIT_SKILLS="${AIDEVKIT_HOME}/databricks-skills"
 if [ -d "${_AIDEVKIT_SKILLS}" ]; then
   _vendor_from "${_AIDEVKIT_SKILLS}" "${VENDOR_SKILLS_DIR}"
@@ -208,4 +208,4 @@ if [ -d "${_MLFLOW_SKILLS}" ]; then
 fi
 
 echo ""
-echo "==> Done. Run 'dex skills sync' to install skills for your assistant."
+echo "==> Done. Run 'espal skills sync' to install skills for your assistant."

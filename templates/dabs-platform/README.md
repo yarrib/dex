@@ -1,6 +1,6 @@
 # dabs-platform
 
-A single, profile-driven [dex](https://github.com/yarrib/dex) template for Databricks
+A single, profile-driven [Espalier](https://github.com/yarrib/dex) template for Databricks
 Asset Bundle (DABs) projects. One baseline, optional components gated by boolean
 variables, and four presets that select the components for a given deployment profile.
 
@@ -8,23 +8,23 @@ variables, and four presets that select the components for a given deployment pr
 
 ```bash
 # Data engineering (DLT pipeline + data-quality monitor)
-dex init -t dabs-platform --preset data_eng \
+espal init -t dabs-platform --preset data_eng \
     --presets-file templates/dabs-platform/presets.toml --dir my_pipeline
 
 # MLOps (experiment + model, realtime serving, inference monitor)
-dex init -t dabs-platform --preset mlops \
+espal init -t dabs-platform --preset mlops \
     --presets-file templates/dabs-platform/presets.toml --dir my_model
 
 # Standalone agent starter
-dex init -t dabs-platform --preset agents \
+espal init -t dabs-platform --preset agents \
     --presets-file templates/dabs-platform/presets.toml --dir my_agent
 
 # Extraction agents (monorepo-coupled, realtime + batch)
-dex init -t dabs-platform --preset extraction_agents \
+espal init -t dabs-platform --preset extraction_agents \
     --presets-file templates/dabs-platform/presets.toml --dir my_extractor
 ```
 
-Without `--preset`/`--no-prompt`, dex prompts for every variable (power-user path).
+Without `--preset`/`--no-prompt`, Espalier prompts for every variable (power-user path).
 
 ## Profiles → components
 
@@ -54,23 +54,23 @@ state.
 
 > Historically a preset value was applied as a raw string, and any non-empty string —
 > including `"false"` — was truthy, so a `"false"` bool would wrongly *enable* its
-> component. **dex ≥ 0.6 coerces typed pre-fills**, so an explicit `include_x = "false"`
+> component. **Espalier ≥ 0.6 coerces typed pre-fills**, so an explicit `include_x = "false"`
 > now gates OFF correctly too. Omission is still the recommended style — it keeps presets
 > minimal — but `"false"` is no longer a footgun.
 
 ## Org distribution
 
-Ship this template to your team via an org registry. In `~/.config/dex/config.toml`:
+Ship this template to your team via an org registry. In `~/.config/espal/config.toml`:
 
 ```toml
 [[templates.remotes]]
 name = "dabs-platform"
-url = "https://github.com/your-org/dex-templates.git"
+url = "https://github.com/your-org/espal-templates.git"
 subdir = "dabs-platform"
 ref = "v1.0.0"            # pin to a tag/commit for reproducibility
 ```
 
-Put org-wide constants in `~/.config/dex/standards.toml` so they pre-fill without a
+Put org-wide constants in `~/.config/espal/standards.toml` so they pre-fill without a
 preset (higher priority than presets, lower than an answers file):
 
 ```toml
@@ -81,14 +81,14 @@ central_ci_ref = "your-org/central-workflows/.github/workflows/ci.yml@v3"
 central_cd_ref = "your-org/central-workflows/.github/workflows/cd.yml@v3"
 ```
 
-Copy `presets.toml` to `~/.config/dex/presets.toml` so `--preset` resolves without
+Copy `presets.toml` to `~/.config/espal/presets.toml` so `--preset` resolves without
 `--presets-file`.
 
 ## Notes / gaps
 
-- **`databricks bundle validate` is not run by dex** — the emitted YAML follows the
+- **`databricks bundle validate` is not run by Espalier** — the emitted YAML follows the
   Azure DABs resource conventions, but validate against your workspace's CLI version.
 - **Lakebase:** `databricks bundle destroy` does not tear down Lakebase (Postgres)
   projects — delete them via the CLI. Requires databricks CLI ≥ 0.287.0.
 - Setup (`uv sync`, and `npm install` for the React frontend) is documented in the
-  generated project README; dex runs `uv sync` on scaffold via `[on_success]`.
+  generated project README; Espalier runs `uv sync` on scaffold via `[on_success]`.

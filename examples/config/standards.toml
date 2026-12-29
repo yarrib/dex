@@ -3,9 +3,9 @@
 # Any key here that matches a template variable name fills it in and SKIPS the
 # prompt. Use it for org-wide constants so engineers never retype them.
 #
-# Default location: ~/.config/dex/standards.toml (used automatically).
+# Default location: ~/.config/espal/standards.toml (used automatically).
 # Or pass an explicit path:
-#     dex init --template acme-etl --standards ./examples/config/standards.toml
+#     espal init --template acme-etl --standards ./examples/config/standards.toml
 #
 # Precedence (lowest -> highest): template default < --preset < --standards
 #                                 < --answers < interactive answer.

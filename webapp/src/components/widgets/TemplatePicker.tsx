@@ -21,11 +21,11 @@ export function TemplatePicker({ templates, onAction }: Props) {
         <button
           key={t.name}
           onClick={() => onAction("select-template", t.name)}
-          className="card hover:border-dex-500/50 hover:bg-gray-800/60 transition-all
+          className="card hover:border-espal-500/50 hover:bg-gray-800/60 transition-all
                      text-left flex items-start gap-3 active:scale-[0.98]"
         >
-          <div className="w-10 h-10 rounded-lg bg-dex-900/50 border border-dex-700/30 flex items-center justify-center flex-shrink-0">
-            <span className="text-xs font-bold text-dex-400">
+          <div className="w-10 h-10 rounded-lg bg-espal-900/50 border border-espal-700/30 flex items-center justify-center flex-shrink-0">
+            <span className="text-xs font-bold text-espal-400">
               {TEMPLATE_ICONS[t.name] || t.name.charAt(0).toUpperCase()}
             </span>
           </div>

@@ -2,7 +2,7 @@
 name = "python-package"
 description = "Pure Python package with src layout, hatchling, uv, and ruff"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "project_name"
@@ -28,4 +28,4 @@ default = ""
 
 [on_success]
 run = "uv sync"
-message = "Run `dex run test` to verify your setup."
+message = "Run `espal run test` to verify your setup."

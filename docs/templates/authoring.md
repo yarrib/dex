@@ -1,6 +1,6 @@
 # Template Authoring Guide
 
-A dex template is a directory with a manifest (`template.toml`) and a `files/` subtree of Jinja2 template files. Templates are embedded into the dex binary at compile time via `include_dir`.
+A espal template is a directory with a manifest (`template.toml`) and a `files/` subtree of Jinja2 template files. Templates are embedded into the Espalier binary at compile time via `include_dir`.
 
 ## Directory layout
 
@@ -21,15 +21,15 @@ templates/<template-name>/
 
 ```toml
 [template]
-name = "my-template"          # unique identifier, used with dex init --template
-description = "Short description shown in dex init --help"
+name = "my-template"          # unique identifier, used with espal init --template
+description = "Short description shown in espal init --help"
 version = "0.1.0"
-min_dex_version = "0.1.0"    # minimum dex version required
+min_espal_version = "0.1.0"    # minimum espal version required
 ```
 
 ### `[[variables]]` — input variables
 
-Each variable becomes a prompt in `dex init` and a value available in templates.
+Each variable becomes a prompt in `espal init` and a value available in templates.
 
 ```toml
 [[variables]]
@@ -121,8 +121,8 @@ If no `[[files]]` entry exists for a path, it is always included.
 
 ### `[hooks]` — update hooks
 
-Declare commands for `dex update` to run around a re-apply. They're copied into
-the generated project's `.dex/manifest.toml` (where users can edit them),
+Declare commands for `espal update` to run around a re-apply. They're copied into
+the generated project's `.espal/manifest.toml` (where users can edit them),
 rendered with the project's answers, and run in the project directory.
 
 ```toml
@@ -134,7 +134,7 @@ post_update = "uv sync"                   # runs after changes are applied
 Hooks prompt for confirmation unless `--no-prompt` is passed, and are non-fatal
 (a failure warns rather than aborting). Only `pre_update`/`post_update` are
 executed; the older `pre_scaffold`/`post_scaffold` keys are parsed but not run.
-For a command to run right after `dex init`, use `[on_success]` instead.
+For a command to run right after `espal init`, use `[on_success]` instead.
 
 ## Writing template files
 
@@ -192,8 +192,8 @@ cargo build
 Then test with:
 
 ```bash
-dex init --template my-template --dir /tmp/test-output
-dex init --template my-template --no-prompt --dir /tmp/test-output-defaults
+espal init --template my-template --dir /tmp/test-output
+espal init --template my-template --no-prompt --dir /tmp/test-output-defaults
 ```
 
 Inspect the output to verify files were rendered correctly.

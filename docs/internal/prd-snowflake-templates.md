@@ -10,14 +10,14 @@
 
 Four first-party templates covering the core Snowflake project types: pure Python
 packages for Snowflake utilities, Snowpark ETL pipelines, Snowpark ML projects,
-and dbt-based transformation projects. All four are standalone mode — dex renders
+and dbt-based transformation projects. All four are standalone mode — Espalier renders
 all files directly, with no external `bundle init` step.
 
 Snowflake projects differ from Databricks projects in key ways:
 - Connection config (account, warehouse, database, schema, role) replaces cluster/workspace config.
 - Snowpark is the primary Python data processing API (replaces Spark).
 - Tasks and streams replace DABs job scheduling.
-- No DABs composite mode — all templates are rendered entirely by dex.
+- No DABs composite mode — all templates are rendered entirely by Espalier.
 
 ---
 
@@ -262,7 +262,7 @@ dbt tests scaffolding.
 - Template uses `^[a-z][a-z0-9_-]*$` validation (allows hyphens) because dbt
   project names conventionally use hyphens (e.g., `analytics-dbt`), unlike
   Python package names which forbid them.
-- No `dbt init` delegation. dex renders all dbt files directly so the scaffold
+- No `dbt init` delegation. Espalier renders all dbt files directly so the scaffold
   is deterministic and auditable without network access.
 
 ---
@@ -291,7 +291,7 @@ All four Snowflake templates share the same connection variable names
 | `snowflake-dbt` | Snowflake | dbt Core |
 
 All Snowflake templates are prefixed `snowflake-` (not `snow-`) for clarity in
-`dex init --list` output and to leave `snow-` free for potential SnowSQL-oriented
+`espal init --list` output and to leave `snow-` free for potential SnowSQL-oriented
 templates in future versions.
 
 ---
@@ -307,9 +307,9 @@ templates in future versions.
    `snowflake-dbt-cloud` variant (or a `use_dbt_cloud` bool) that omits `profiles.yml`
    and adds a `.dbt_cloud.yml` stub? Deferred to v0.4.
 
-3. **Snowflake CLI (`snow`) passthrough:** Should `dex.toml` include a passthrough
+3. **Snowflake CLI (`snow`) passthrough:** Should `espal.toml` include a passthrough
    for `snow` (Snowflake CLI) when a Snowflake template is scaffolded? This would
-   let `dex snow app run` delegate to `snow app run`. Out of scope for this PRD —
+   let `espal snow app run` delegate to `snow app run`. Out of scope for this PRD —
    tracked separately as a passthrough config feature.
 
 4. **Python version floor:** Snowpark 1.x requires Python 3.8+, but Snowflake
@@ -318,7 +318,7 @@ templates in future versions.
    track [Snowflake Python runtime support](https://docs.snowflake.com/en/developer-guide/snowpark/python/index).
 
 5. **Shared connection variables:** Should connection vars (`database`, `schema`,
-   `warehouse`) live in a separate `[defaults.snowflake]` block in `dex.toml`
+   `warehouse`) live in a separate `[defaults.snowflake]` block in `espal.toml`
    (like a standards file) rather than being prompted per-template? This is a
-   general dex config question, not specific to Snowflake, but Snowflake is the
+   general Espalier config question, not specific to Snowflake, but Snowflake is the
    first platform where it matters across multiple templates.

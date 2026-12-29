@@ -2,7 +2,7 @@
 name = "databricks-app-streamlit"
 description = "Databricks Apps + Streamlit — hosted web app with Unity Catalog and SDK access"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "project_name"

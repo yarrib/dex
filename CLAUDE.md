@@ -1,10 +1,10 @@
-# CLAUDE.md — Development Rules for dex
+# CLAUDE.md — Development Rules for Espalier
 
-## What is dex
+## What is Espalier
 
 An extensible CLI framework for data project operations — Python packages, Databricks workflows,
 and more. 100% Rust, single binary. Extensibility via templates (minijinja) and pass-through
-commands (dex.toml config). Distributed as a standalone binary.
+commands (espal.toml config). Distributed as a standalone binary.
 
 See `docs/SPEC.md` and `docs/ARCHITECTURE.md`.
 
@@ -15,7 +15,7 @@ knowledge graph of every significant decision, feature, and fix, grouped by
 functional area, with cross-file coupling ("co-change") clusters. It explains
 *why* the code looks the way it does. Start at `.context/USER_MANUAL.md`.
 
-Refresh it with `dex context sync` (the deterministic Rust engine) or the
+Refresh it with `espal context sync` (the deterministic Rust engine) or the
 `/project-memory-engine` skill.
 
 ## Build Commands
@@ -23,7 +23,7 @@ Refresh it with `dex context sync` (the deterministic Rust engine) or the
 ```bash
 # Build
 cargo build                      # build all crates
-cargo build --release            # release build (produces target/release/dex)
+cargo build --release            # release build (produces target/release/espal)
 
 # Test
 cargo test                       # run all Rust tests
@@ -36,40 +36,40 @@ cargo fmt --check                # format check
 ## Repository Structure
 
 ```
-crates/dex-core/    Rust library. All business logic. No UI, no terminal output.
-crates/dex-cli/     Binary crate. CLI (clap), interactive prompts (dialoguer), terminal output (console).
-crates/dex-py/      PyO3 bindings. Optional thin FFI layer for Python interop (not required).
+crates/espal-core/    Rust library. All business logic. No UI, no terminal output.
+crates/espal-cli/     Binary crate. CLI (clap), interactive prompts (dialoguer), terminal output (console).
+crates/espal-py/      PyO3 bindings. Optional thin FFI layer for Python interop (not required).
 templates/          Built-in templates. Embedded at compile time via include_dir.
 docs/               Specification and architecture documents.
 ```
 
 ## Architectural Rules
 
-1. **dex-core has no UI.** No terminal colors, no prompts, no spinners. It returns data;
+1. **espal-core has no UI.** No terminal colors, no prompts, no spinners. It returns data;
    the CLI layer renders it. This keeps the core testable and reusable.
 
-2. **dex-cli owns all user interaction.** Prompts (dialoguer), output formatting (console),
-   progress indicators (indicatif), error display — all in `crates/dex-cli/`.
+2. **espal-cli owns all user interaction.** Prompts (dialoguer), output formatting (console),
+   progress indicators (indicatif), error display — all in `crates/espal-cli/`.
 
-3. **dex-py is optional.** It exists for backwards compatibility but is not required.
-   The primary distribution is the native `dex` binary from dex-cli.
+3. **espal-py is optional.** It exists for backwards compatibility but is not required.
+   The primary distribution is the native `espal` binary from espal-cli.
 
-4. **Pass-throughs are config-driven.** Defined in `[passthrough]` in `dex.toml`.
+4. **Pass-throughs are config-driven.** Defined in `[passthrough]` in `espal.toml`.
    They delegate to external CLIs via `std::process::Command`.
 
-5. **Extensibility via templates and config.** Orgs customize dex through:
+5. **Extensibility via templates and config.** Orgs customize Espalier through:
    - Custom templates (directory or remote git repos)
-   - Pass-through commands in `dex.toml`
+   - Pass-through commands in `espal.toml`
    - Standards files for variable pre-fills
    No plugin system or code-based extension needed.
 
-6. **Config is TOML.** Project config is `dex.toml`. Template manifests are `template.toml`.
-   User config is `~/.config/dex/config.toml`. No YAML, no JSON for config.
+6. **Config is TOML.** Project config is `espal.toml`. Template manifests are `template.toml`.
+   User config is `~/.config/espal/config.toml`. No YAML, no JSON for config.
 
 7. **Templates use Jinja2 syntax.** Rendered by minijinja in Rust. File extension `.j2`
    for template files. Familiar to Python users.
 
-8. **Errors are propagated, not panicked.** Use `thiserror` in dex-core, `?` for propagation.
+8. **Errors are propagated, not panicked.** Use `thiserror` in espal-core, `?` for propagation.
    No `unwrap()` or `expect()` in library code.
 
 ## Coding Conventions
@@ -77,7 +77,7 @@ docs/               Specification and architecture documents.
 ### Rust
 
 - Edition 2024, target stable Rust
-- `thiserror` for error types in dex-core, never `anyhow`
+- `thiserror` for error types in espal-core, never `anyhow`
 - `#[must_use]` on functions that return values callers shouldn't ignore
 - Public API types in `lib.rs`, implementation in submodules
 - Tests in the same file (`#[cfg(test)] mod tests`), integration tests in `tests/`
@@ -89,10 +89,10 @@ docs/               Specification and architecture documents.
 
 ## Adding a New Subcommand
 
-1. Add core logic to `crates/dex-core/src/` (new module or extend existing)
-2. Expose via `dex-core`'s public API in `lib.rs`
-3. Add clap command in `crates/dex-cli/src/commands/`
-4. Register in `crates/dex-cli/src/main.rs`
+1. Add core logic to `crates/espal-core/src/` (new module or extend existing)
+2. Expose via `espal-core`'s public API in `lib.rs`
+3. Add clap command in `crates/espal-cli/src/commands/`
+4. Register in `crates/espal-cli/src/main.rs`
 5. Add tests at each layer
 6. Update `docs/SPEC.md` with the command's interface
 
@@ -111,7 +111,7 @@ make bump-major        # BREAKING CHANGE
 ```
 
 Merging the PR fires `.github/workflows/tag-on-merge.yml`, which detects the new
-version in `crates/dex-cli/Cargo.toml`, pushes the `vX.Y.Z` tag, and dispatches
+version in `crates/espal-cli/Cargo.toml`, pushes the `vX.Y.Z` tag, and dispatches
 `release.yml` (build binaries + changelog + GitHub Release). No manual tagging.
 
 `make tag-release` remains as a manual fallback to tag `main` HEAD by hand.
@@ -136,9 +136,9 @@ The primary distribution is a single native binary. No Python runtime required.
 
 ```bash
 # Install from source
-cargo install --path crates/dex-cli
+cargo install --path crates/espal-cli
 
 # Or build release binary
 cargo build --release
-# Binary at: target/release/dex
+# Binary at: target/release/espal
 ```

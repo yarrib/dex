@@ -1,8 +1,11 @@
-# dex — data extensions
+# Espalier
 
-Extensible CLI framework for data project operations.
+**Projects that grow in the right direction.**
 
-> Scaffold Python packages, Databricks workflows, and more — then extend it for your org.
+An espalier (es-PAL-yer) is a tree trained along a frame. Espalier does that for
+data projects: a template sets the shape, `espal init` starts a project from it,
+and `espal update` keeps it in line as the template changes, without overwriting
+your team's own edits. The command is `espal`.
 
 100% Rust. Single binary. No runtime required.
 
@@ -17,11 +20,14 @@ Auto-detects your platform and downloads the right binary from GitHub Releases.
 ## Quick Start
 
 ```bash
-# Scaffold a new Databricks Asset Bundle (profile-driven)
-dex init --template dabs-platform --preset data_eng --dir my_project
+# Scaffold a new Databricks Asset Bundle
+espal init --template dabs-package --dir my_project
 
-# Add pass-throughs and custom templates via dex.toml
-cat dex.toml
+# Later: pull in template changes, keeping your edits
+espal update --dir my_project
+
+# Add pass-throughs and custom templates via espal.toml
+cat espal.toml
 ```
 
 ```toml
@@ -35,11 +41,11 @@ description = "Terraform"
 ```
 
 ```bash
-dex db clusters list    # → databricks clusters list
-dex tf plan             # → terraform plan
+espal db clusters list    # → databricks clusters list
+espal tf plan             # → terraform plan
 ```
 
-See [Extending dex](docs/extending.md) and [Building Org Templates](docs/templates/org-templates-guide.md) for how to share templates and pass-throughs across your team, or jump straight to the runnable [`examples/`](examples/README.md) for a complete org setup you can copy.
+See [Extending Espalier](docs/extending.md) and [Building Org Templates](docs/templates/org-templates-guide.md) for how to share templates and pass-throughs across your team, or jump straight to the runnable [`examples/`](examples/README.md) for a complete org setup you can copy.
 
 ## Development
 
@@ -67,9 +73,10 @@ Common targets:
 See [docs/SPEC.md](docs/SPEC.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
 full specification and architecture.
 
-## Status
+## Upgrading from dex
 
-**v0.1.0** — `dex init` with template scaffolding (Python packages, Databricks Asset Bundles).
+Espalier was called dex up to v0.8.0. Existing projects and config keep working;
+see [Upgrading from dex](docs/installation.md#upgrading-from-dex).
 
 ## License
 

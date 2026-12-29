@@ -68,7 +68,7 @@ export function RepoCreator({ onAction }: Props) {
             onClick={() => setIsPrivate(true)}
             className={`flex-1 px-3 py-2 rounded-lg text-sm border transition-colors ${
               isPrivate
-                ? "bg-dex-600/20 border-dex-500/50 text-dex-300"
+                ? "bg-espal-600/20 border-espal-500/50 text-espal-300"
                 : "bg-gray-900 border-gray-700 text-gray-400"
             }`}
           >
@@ -78,7 +78,7 @@ export function RepoCreator({ onAction }: Props) {
             onClick={() => setIsPrivate(false)}
             className={`flex-1 px-3 py-2 rounded-lg text-sm border transition-colors ${
               !isPrivate
-                ? "bg-dex-600/20 border-dex-500/50 text-dex-300"
+                ? "bg-espal-600/20 border-espal-500/50 text-espal-300"
                 : "bg-gray-900 border-gray-700 text-gray-400"
             }`}
           >

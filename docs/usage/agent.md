@@ -1,4 +1,4 @@
-# dex agent new
+# espal agent new
 
 Scaffold a batteries-included AI agent project. The output is
 coding-assistant agnostic: it works with Claude Code, Cursor, Copilot, Claude
@@ -7,21 +7,21 @@ Desktop, or any MCP client out of the box.
 ## Synopsis
 
 ```
-dex agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+espal agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
               [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
 ```
 
-`dex agent new` is a thin wrapper over `dex init` that restricts template
+`espal agent new` is a thin wrapper over `espal init` that restricts template
 choice to the `agent-*` family.
 
 ## SDK choice
 
 ```bash
-dex agent new --sdk anthropic     # Anthropic SDK (claude-* models)
-dex agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
-dex agent new --sdk baml          # BAML typed functions (any provider)
-dex agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
+espal agent new --sdk anthropic     # Anthropic SDK (claude-* models)
+espal agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
+espal agent new --sdk baml          # BAML typed functions (any provider)
+espal agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
 ```
 
 With `pydantic-ai`, the provider is part of the model string
@@ -34,8 +34,8 @@ Omit `--sdk` to be prompted.
 ## Runtime choice
 
 ```bash
-dex agent new --sdk openai                       # default: plain agent loop
-dex agent new --sdk anthropic --runtime durable  # durable runs on DBOS (agent-dbos)
+espal agent new --sdk openai                       # default: plain agent loop
+espal agent new --sdk anthropic --runtime durable  # durable runs on DBOS (agent-dbos)
 ```
 
 `--runtime durable` scaffolds the `agent-dbos` template: every model and tool call is a
@@ -69,8 +69,8 @@ Prompts asked (defaults from `template.toml`):
 my-agent/
 ├── AGENTS.md                     # canonical, vendor-neutral orientation doc
 ├── CLAUDE.md                     # 3-line pointer at AGENTS.md
-├── .mcp.json                     # registers `dex mcp serve` (if include_mcp)
-├── dex.toml                      # [skills] packs = ["default", "agent-dev"]
+├── .mcp.json                     # registers `espal mcp serve` (if include_mcp)
+├── espal.toml                      # [skills] packs = ["default", "agent-dev"]
 ├── databricks.yml                # DAB root config
 ├── .env.example                  # credentials + AGENT_* overrides
 ├── pyproject.toml                # `agent` console script = the job entry point
@@ -150,9 +150,9 @@ is given. `--decisions` (the `decision_backend` variable, on every agent
 template including `agent-dbos`) adds a decision layer built around that idea:
 
 ```bash
-dex agent new --sdk anthropic --decisions jev                 # Jev, escalating unsure answers to the LLM
-dex agent new --sdk openai --decisions llm                    # Jev-like, on the agent's own model
-dex agent new --sdk openai --runtime durable --decisions jev  # triage as a checkpointed DBOS step
+espal agent new --sdk anthropic --decisions jev                 # Jev, escalating unsure answers to the LLM
+espal agent new --sdk openai --decisions llm                    # Jev-like, on the agent's own model
+espal agent new --sdk openai --runtime durable --decisions jev  # triage as a checkpointed DBOS step
 ```
 
 - **`decisions/questions.toml`** — question sets using Jev's primitives:
@@ -182,7 +182,7 @@ agent template; only the LLM call underneath differs.
 ### Claude Code / Claude Desktop
 
 The scaffold writes `.mcp.json` and `.claude/commands/`. Open the directory
-and slash commands + the `dex` MCP server resolve automatically.
+and slash commands + the `espal` MCP server resolve automatically.
 
 ### Cursor
 
@@ -196,7 +196,7 @@ honored by Cursor's MCP client.
 ### Any MCP client
 
 Point your client at the project's `.mcp.json`, or invoke
-`dex mcp serve` directly and call `scaffold_agent`, `scaffold_project`,
+`espal mcp serve` directly and call `scaffold_agent`, `scaffold_project`,
 `get_template_variables`, or `list_templates`.
 
 ## Scaffolding from an agent via MCP
@@ -223,4 +223,4 @@ The MCP server exposes `scaffold_agent`:
 ```
 
 The MCP path installs skills via the library API directly (no shell) so the
-output is identical to `dex agent new` without requiring a subshell.
+output is identical to `espal agent new` without requiring a subshell.

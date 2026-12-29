@@ -1,8 +1,8 @@
 [trait]
 name = "notebook"
-description = "Add a starter Databricks notebook (percent format) to an existing dex project"
+description = "Add a starter Databricks notebook (percent format) to an existing espal project"
 version = "0.1.0"
-min_dex_version = "0.1.0"
+min_espal_version = "0.1.0"
 
 [[variables]]
 name = "notebook_name"
@@ -27,7 +27,7 @@ src = "notebooks/"
 conflict = "error"
 
 [[patches]]
-target = "dex.toml"
+target = "espal.toml"
 append = """
 [tasks.run-notebook]
 command = "databricks workspace import notebooks/{{ notebook_name }}.py --format AUTO --overwrite && databricks jobs run-now --job-name {{ notebook_name }}"
