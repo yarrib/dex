@@ -229,35 +229,36 @@ pub fn load_standards(path: Option<&Path>) -> Result<HashMap<String, String>, Es
 ///
 /// Select a profile with `espal init --preset ml-project`.
 ///
+/// With an explicit `path`, only that file is searched. Otherwise the user's
+/// presets file is searched first, then `bundled`: the contents of the
+/// `presets.toml` shipped with the template, if it has one.
+///
 /// Returns an error if the file does not exist or the named profile is missing.
 pub fn load_preset(
     path: Option<&Path>,
+    bundled: Option<&str>,
     profile: &str,
 ) -> Result<HashMap<String, String>, EspalError> {
+    let bundled = bundled.filter(|_| path.is_none());
     let target = match path {
         Some(p) => p.to_path_buf(),
         None => presets_path(),
     };
 
-    if !target.exists() {
+    let mut profiles = toml::Table::new();
+    if let Some(content) = bundled {
+        profiles.extend(parse_profiles(content)?);
+    }
+    if target.exists() {
+        let content = std::fs::read_to_string(&target).map_err(|source| EspalError::Io {
+            path: target.clone(),
+            source,
+        })?;
+        // The user's profiles replace bundled ones with the same name.
+        profiles.extend(parse_profiles(&content)?);
+    } else if bundled.is_none() {
         return Err(EspalError::Config(ConfigError::NotFound(target)));
     }
-
-    let content = std::fs::read_to_string(&target).map_err(|source| EspalError::Io {
-        path: target.clone(),
-        source,
-    })?;
-
-    let table: toml::Table = toml::from_str(&content).map_err(ConfigError::Parse)?;
-
-    let profiles = table
-        .get("profiles")
-        .and_then(|v| v.as_table())
-        .ok_or_else(|| {
-            EspalError::Config(ConfigError::Invalid(
-                "presets file has no [profiles] section".to_string(),
-            ))
-        })?;
 
     let profile_table = profiles
         .get(profile)
@@ -279,6 +280,16 @@ pub fn load_preset(
         .iter()
         .map(|(k, v)| (k.clone(), toml_value_to_string(v)))
         .collect())
+}
+
+fn parse_profiles(content: &str) -> Result<toml::Table, EspalError> {
+    let mut table: toml::Table = toml::from_str(content).map_err(ConfigError::Parse)?;
+    match table.remove("profiles") {
+        Some(toml::Value::Table(profiles)) => Ok(profiles),
+        _ => Err(EspalError::Config(ConfigError::Invalid(
+            "presets file has no [profiles] section".to_string(),
+        ))),
+    }
 }
 
 /// Save prompt answers to a TOML file for later replay.
@@ -719,6 +730,19 @@ mod tests {
     }
 
     #[test]
+    fn load_preset_explicit_file_ignores_bundled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("presets.toml");
+        std::fs::write(&path, "[profiles.mine]\na = \"1\"\n").unwrap();
+        let bundled = "[profiles.shipped]\na = \"2\"\n";
+        assert!(load_preset(Some(&path), Some(bundled), "shipped").is_err());
+        assert_eq!(
+            load_preset(Some(&path), Some(bundled), "mine").unwrap()["a"],
+            "1"
+        );
+    }
+
+    #[test]
     fn load_preset_happy_path() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("presets.toml");
@@ -736,7 +760,7 @@ workspace_url = "https://etl.cloud.databricks.com"
         )
         .unwrap();
 
-        let preset = load_preset(Some(&path), "ml-project").unwrap();
+        let preset = load_preset(Some(&path), None, "ml-project").unwrap();
         assert_eq!(
             preset.get("workspace_url").unwrap(),
             "https://ml.cloud.databricks.com"
@@ -745,7 +769,7 @@ workspace_url = "https://etl.cloud.databricks.com"
         assert_eq!(preset.get("python_version").unwrap(), "3.12");
 
         // Other profile is unaffected
-        let etl = load_preset(Some(&path), "etl").unwrap();
+        let etl = load_preset(Some(&path), None, "etl").unwrap();
         assert_eq!(
             etl.get("workspace_url").unwrap(),
             "https://etl.cloud.databricks.com"
@@ -762,7 +786,7 @@ workspace_url = "https://etl.cloud.databricks.com"
             "[profiles.ml-project]\nworkspace_url = \"https://example.com\"\n",
         )
         .unwrap();
-        let result = load_preset(Some(&path), "does-not-exist");
+        let result = load_preset(Some(&path), None, "does-not-exist");
         assert!(
             matches!(result, Err(EspalError::Config(ConfigError::Invalid(_)))),
             "expected ConfigError::Invalid for unknown profile"
@@ -773,7 +797,7 @@ workspace_url = "https://etl.cloud.databricks.com"
     fn load_preset_missing_file_returns_error() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nonexistent.toml");
-        let result = load_preset(Some(&path), "ml-project");
+        let result = load_preset(Some(&path), None, "ml-project");
         assert!(
             matches!(result, Err(EspalError::Config(ConfigError::NotFound(_)))),
             "expected ConfigError::NotFound for missing file"

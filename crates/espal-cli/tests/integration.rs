@@ -284,6 +284,22 @@ fn dabs_platform_data_eng_preset_matches_matrix() {
 }
 
 #[test]
+fn dabs_platform_presets_work_without_a_presets_file() {
+    let base = tempfile::tempdir().unwrap();
+    let dir = base.path().join("proj");
+    espal()
+        .env("PATH", "")
+        .env("HOME", base.path())
+        .env("XDG_CONFIG_HOME", base.path().join("config"))
+        .args(["init", "-t", "dabs-platform", "--no-prompt"])
+        .args(["--preset", "data_eng", "--dir"])
+        .arg(&dir)
+        .assert()
+        .success();
+    assert_gated_dirs(&dir, &["pipeline", "observability"]);
+}
+
+#[test]
 fn dabs_platform_mlops_preset_matches_matrix() {
     let (_base, dir) = scaffold_dabs_preset("mlops");
     assert_gated_dirs(&dir, &["ml", "serving_rt", "observability"]);

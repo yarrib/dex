@@ -246,6 +246,9 @@ python_version = "3.11"
 espal init --template dabs-package --preset ml-project
 ```
 
+A template can ship its own `presets.toml` next to `template.toml`. A profile with the same
+name in the user file replaces the bundled one. `--presets-file` searches only that file.
+
 **Pre-fill precedence (lowest → highest):**
 
 1. Template defaults (`template.toml`)

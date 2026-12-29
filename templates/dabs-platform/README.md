@@ -8,20 +8,16 @@ variables, and four presets that select the components for a given deployment pr
 
 ```bash
 # Data engineering (DLT pipeline + data-quality monitor)
-espal init -t dabs-platform --preset data_eng \
-    --presets-file templates/dabs-platform/presets.toml --dir my_pipeline
+espal init -t dabs-platform --preset data_eng --dir my_pipeline
 
 # MLOps (experiment + model, realtime serving, inference monitor)
-espal init -t dabs-platform --preset mlops \
-    --presets-file templates/dabs-platform/presets.toml --dir my_model
+espal init -t dabs-platform --preset mlops --dir my_model
 
 # Standalone agent starter
-espal init -t dabs-platform --preset agents \
-    --presets-file templates/dabs-platform/presets.toml --dir my_agent
+espal init -t dabs-platform --preset agents --dir my_agent
 
 # Extraction agents (monorepo-coupled, realtime + batch)
-espal init -t dabs-platform --preset extraction_agents \
-    --presets-file templates/dabs-platform/presets.toml --dir my_extractor
+espal init -t dabs-platform --preset extraction_agents --dir my_extractor
 ```
 
 Without `--preset`/`--no-prompt`, Espalier prompts for every variable (power-user path).
@@ -81,14 +77,14 @@ central_ci_ref = "your-org/central-workflows/.github/workflows/ci.yml@v3"
 central_cd_ref = "your-org/central-workflows/.github/workflows/cd.yml@v3"
 ```
 
-Copy `presets.toml` to `~/.config/espal/presets.toml` so `--preset` resolves without
-`--presets-file`.
+The presets ship with the template. To change one, copy its `[profiles.<name>]` section to
+`~/.config/espal/presets.toml`, where your version replaces the bundled one.
 
 ## Notes / gaps
 
-- **`databricks bundle validate` is not run by Espalier** — the emitted YAML follows the
-  Azure DABs resource conventions, but validate against your workspace's CLI version.
-- **Lakebase:** `databricks bundle destroy` does not tear down Lakebase (Postgres)
-  projects — delete them via the CLI. Requires databricks CLI ≥ 0.287.0.
+- **Validation:** Espalier's CI runs `databricks bundle validate` on this template with every
+  option. `espal init` doesn't run it, so validate against your own workspace before deploying.
+- **Lakebase:** `databricks bundle destroy` deletes the Lakebase (Postgres) project and its
+  databases. It can be recovered for 7 days. Requires Databricks CLI >= 0.287.0.
 - Setup (`uv sync`, and `npm install` for the React frontend) is documented in the
   generated project README; Espalier runs `uv sync` on scaffold via `[on_success]`.

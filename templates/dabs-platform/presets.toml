@@ -1,11 +1,10 @@
 # Presets for the dabs-platform template.
 #
 # Usage:
-#   espal init -t dabs-platform --preset <profile> \
-#       --presets-file templates/dabs-platform/presets.toml --dir <path>
+#   espal init -t dabs-platform --preset <profile> --dir <path>
 #
-# Copy this file to ~/.config/espal/presets.toml (or your org registry) so `--preset`
-# resolves without `--presets-file`.
+# These ship with the template. A profile with the same name in
+# ~/.config/espal/presets.toml replaces the one here.
 #
 # Gating bools:
 #   Each profile lists ONLY the include_* bools it wants ON (as "true"); omitted

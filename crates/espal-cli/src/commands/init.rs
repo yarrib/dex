@@ -14,7 +14,7 @@ use espal_core::config::{
 use espal_core::context_map::write_context_map;
 use espal_core::skills::InstallTarget;
 use espal_core::template::TemplateSource;
-use espal_core::template::registry::{list_templates, load_template};
+use espal_core::template::registry::{list_templates, load_template, template_presets};
 use espal_core::template::variables::VariableType;
 use espal_core::update::{SourceKind, SourceRef, record_project_state};
 use espal_core::{EspalError, Template, scaffold};
@@ -91,7 +91,8 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
 
     // Load preset profile (lower-priority pre-fills).
     let preset = if let Some(ref profile) = args.preset {
-        load_preset(args.presets_file.as_deref(), profile)?
+        let bundled = template_presets(&entry.source, &args.template)?;
+        load_preset(args.presets_file.as_deref(), bundled.as_deref(), profile)?
     } else {
         HashMap::new()
     };
