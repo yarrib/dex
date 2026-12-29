@@ -1,0 +1,60 @@
+name: Bundle templates
+
+# Scaffold every Databricks template with each of its options and run
+# `databricks bundle validate` on the result. Uses a local fake workspace, so it
+# needs no Databricks account or secrets. Also installs, lints and tests the
+# generated Python projects.
+on:
+  pull_request:
+    paths:
+      - "templates/**"
+      - "crates/espal-core/src/scaffold.rs"
+      - "crates/espal-core/src/template/**"
+      - "crates/espal-cli/src/commands/init.rs"
+      - "scripts/check-bundle-templates.sh"
+      - "scripts/check-python-templates.sh"
+      - "scripts/fake-databricks.py"
+      - ".github/workflows/bundle-templates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "templates/**"
+  schedule:
+    # Weekly, with the newest CLI, to catch changes on the Databricks side.
+    - cron: "17 5 * * 2"
+
+jobs:
+  validate:
+    name: databricks bundle validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install the Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Build espal
+        run: cargo build
+
+      - name: Validate every template
+        run: scripts/check-bundle-templates.sh
+
+      - name: Check generated Python projects
+        run: scripts/check-python-templates.sh
