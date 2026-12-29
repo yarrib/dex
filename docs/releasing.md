@@ -71,7 +71,7 @@ Go to **Actions → Release** on GitHub. The workflow:
 The release is created as a **draft** — built and tagged automatically, but not
 yet public. This is the human checkpoint:
 
-- Open the draft under [Releases](https://github.com/yarrib/dex/releases)
+- Open the draft under [Releases](https://github.com/yarrib/espalier/releases)
 - Confirm binaries are attached for all platforms and the changelog looks right
 - Click **Publish release** to make it public
 

@@ -7,12 +7,14 @@ data projects: a template sets the shape, `espal init` starts a project from it,
 and `espal update` keeps it in line as the template changes, without overwriting
 your team's own edits. The command is `espal`.
 
+[Read the story and the docs](https://yarrib.github.io/espalier/).
+
 100% Rust. Single binary. No runtime required.
 
 ## Install
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 ```
 
 Auto-detects your platform and downloads the right binary from GitHub Releases.
@@ -55,8 +57,8 @@ See [Scheduled updates](docs/usage/update-agent.md).
 Requires [Rust](https://rustup.rs/) stable.
 
 ```bash
-git clone https://github.com/yarrib/dex
-cd dex
+git clone https://github.com/yarrib/espalier
+cd espalier
 cargo build
 cargo test
 ```

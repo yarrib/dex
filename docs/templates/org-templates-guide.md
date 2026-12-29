@@ -324,7 +324,7 @@ Once templates are authored and hosted, onboarding a new engineer takes two minu
 
 ```bash
 # 1. Install espal
-curl -sSf https://raw.githubusercontent.com/yarrib/dex/main/install.sh | sh
+curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 
 # 2. Point espal at the org templates (espal manages the clone)
 mkdir -p ~/.config/espal

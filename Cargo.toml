@@ -6,7 +6,7 @@ resolver = "2"
 edition = "2024"
 license = "MIT"
 authors = ["yarrib"]
-repository = "https://github.com/yarrib/dex"
+repository = "https://github.com/yarrib/espalier"
 
 [workspace.dependencies]
 # Internal
