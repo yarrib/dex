@@ -1,17 +1,34 @@
+# Genie Agent (formerly Genie Space). Requires Databricks CLI >= 1.29.0.
+# Every `id` is 32 lowercase hex characters and must stay the same between deploys.
+# Make a new one with: python -c "import uuid; print(uuid.uuid4().hex)"
 resources:
-  genie_spaces:
-    {{ project_name }}_space:
-      display_name: "${bundle.target} — {{ project_name | replace('_', ' ') | title }}"
+  genie_agents:
+    {{ project_name }}_agent:
+      display_name: "${bundle.target}-{{ project_name }}"
+      description: "Answers questions about {{ project_name | replace('_', ' ') }} data"
       warehouse_id: {% if warehouse_id %}"{{ warehouse_id }}"{% else %}${var.warehouse_id}{% endif %}
 
-      description: "AI-powered data assistant for {{ project_name | replace('_', ' ') }}"
-
-      tables:
-        - catalog_name: ${var.catalog}
-          schema_name: ${var.schema}
-          # Add table names here
-          # table_name: my_table
-
-{% if include_sample_instructions %}
-      instructions_file_path: ../src/{{ project_name }}/instructions/curated_questions.md
-{% endif %}
+      definition:
+        resources:
+          # TODO: list the tables Genie can query. They must already exist.
+          tables: []
+          #  - identifier: ${var.catalog}.${var.schema}.my_table
+          #    description: What one row means
+{%- if include_sample_instructions %}
+        config:
+          sample_questions:
+            - id: "0a000000000000000000000000000001"
+              question: How many records are there?
+            - id: "0a000000000000000000000000000002"
+              question: What dates does the data cover?
+        instructions:
+          text_instruction:
+            id: "0b000000000000000000000000000001"
+            content: |
+              Use the most recent complete month unless the question names a date range.
+          # Example SQL teaches Genie how your team answers a question.
+          # example_question_sqls:
+          #   - id: "0c000000000000000000000000000001"
+          #     question: How many records are there?
+          #     sql: SELECT COUNT(*) FROM ${var.catalog}.${var.schema}.my_table
+{%- endif %}

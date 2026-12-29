@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock{% if include_vector_search %}, patch{% endif %}
 
 
 def test_agent_predict_returns_assistant_message():
@@ -16,10 +16,18 @@ def test_agent_predict_returns_assistant_message():
     agent._endpoint = "test-endpoint"
     agent._client = mock_client
 
+{% if include_vector_search %}
+    with patch("{{ project_name }}.agent._retrieve", return_value=["a document"]):
+        result = agent.predict(
+            context=MagicMock(),
+            model_input={"messages": [{"role": "user", "content": "hello"}]},
+        )
+{% else %}
     result = agent.predict(
         context=MagicMock(),
         model_input={"messages": [{"role": "user", "content": "hello"}]},
     )
+{% endif %}
 
     assert result["role"] == "assistant"
     assert result["content"] == "test response"

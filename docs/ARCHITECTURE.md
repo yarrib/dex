@@ -386,7 +386,6 @@ The CI builds native binaries for each target platform on tag push:
 - Linux aarch64
 - macOS Apple Silicon (arm64)
 - macOS Intel (x86\_64)
-- Windows x86\_64
 
 Binaries are attached to the GitHub Release.
 
@@ -395,7 +394,9 @@ Binaries are attached to the GitHub Release.
 - `cargo clippy -- -D warnings`
 - `cargo fmt --check`
 - `cargo test`
-- Matrix: Linux x86\_64, macOS ARM64, Windows x86\_64
+- `scripts/check-agent-templates.sh`: generated agent projects pass their own checks
+- `scripts/check-python-templates.sh`: other Python projects install, lint and pass tests
+- `scripts/check-bundle-templates.sh`: generated bundles pass `databricks bundle validate`
 
 ## 9. Dependency Policy
 

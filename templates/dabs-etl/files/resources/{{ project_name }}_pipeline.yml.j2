@@ -6,8 +6,8 @@ resources:
       schema: ${var.schema}
 
       libraries:
-        - notebook:
-            path: ./src/{{ project_name }}/pipeline.py
+        - file:
+            path: ../src/{{ project_name }}/pipeline.py
 
       configuration:
         source_path: ${var.source_path}
@@ -16,11 +16,8 @@ resources:
 {% else %}
       clusters:
         - label: default
-          spark_version: 15.4.x-scala2.12
-          node_type_id: i3.xlarge
+          node_type_id: i3.xlarge  # AWS; on Azure use Standard_DS3_v2
           num_workers: 2
-          data_security_mode: SINGLE_USER
 {% endif %}
 
       continuous: false
-      development: ${bundle.target == 'dev'}

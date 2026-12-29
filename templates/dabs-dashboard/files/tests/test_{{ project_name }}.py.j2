@@ -1,2 +1,10 @@
-# Tests for {{ project_name }} dashboard project.
-# Dashboard definitions are validated via Databricks SDK in integration tests.
+"""Checks that the dashboard definition is valid JSON with at least one page."""
+
+import json
+from pathlib import Path
+
+DASHBOARD = Path(__file__).parents[1] / "src/{{ project_name }}/dashboard.lvdash.json"
+
+
+def test_dashboard_has_pages():
+    assert json.loads(DASHBOARD.read_text())["pages"]

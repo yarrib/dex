@@ -41,15 +41,18 @@ resources:
       environments:
         - environment_key: default
           spec:
-            client: "1"
+            environment_version: "{% if python_version == '3.11' %}2{% else %}5{% endif %}"
 {% else %}
       job_clusters:
         - job_cluster_key: default
           new_cluster:
-            spark_version: "15.4.x-cpu-ml-scala2.12"
-            node_type_id: "i3.xlarge"
+            spark_version: "{% if python_version == '3.11' %}15.4.x-cpu-ml-scala2.12{% else %}17.3.x-cpu-ml-scala2.13{% endif %}"
+            node_type_id: "i3.xlarge"  # AWS; on Azure use Standard_DS3_v2
             num_workers: 0
             spark_conf:
               spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
             data_security_mode: SINGLE_USER
 {% endif %}

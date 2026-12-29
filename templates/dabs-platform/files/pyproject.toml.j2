@@ -11,6 +11,9 @@ dependencies = [
 {% endif %}{% if shared_code_source in ["workspace", "path"] %}    "shared",
 {% endif %}]
 
+[project.scripts]
+main = "{{ project_name }}.main:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

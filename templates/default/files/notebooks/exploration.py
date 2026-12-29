@@ -10,8 +10,4 @@
 
 # COMMAND ----------
 
-import pandas as pd
-
-# COMMAND ----------
-
 # Your exploration code here

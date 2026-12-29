@@ -5,7 +5,7 @@ resources:
 
   registered_models:
     {{ project_name }}_model:
-      name: ${var.catalog}.${var.schema}.{{ project_name }}
+      name: {{ project_name }}
       catalog_name: ${var.catalog}
       schema_name: ${var.schema}
       comment: "Registered model for {{ project_name }} ({{ profile }})"

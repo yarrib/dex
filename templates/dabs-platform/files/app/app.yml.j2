@@ -1,6 +1,6 @@
 resources:
   apps:
     {{ project_name }}_app:
-      name: ${bundle.target}-{{ project_name }}-app
+      name: ${bundle.target}-{{ project_name | replace('_', '-') }}
       description: "{{ project_name }} Databricks App ({{ profile }})"
-      source_code_path: ./app
+      source_code_path: ./src

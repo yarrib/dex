@@ -4,17 +4,17 @@ bundle:
 include:
   - resources/*.yml
 
+{% if database == 'lakebase' -%}
 variables:
-  workspace_url:
-    description: Databricks workspace URL
-{%- if database == 'lakebase' %}
   lakebase_instance:
     description: Name of the Lakebase database instance used as the DBOS system database
-{%- endif %}
 
-workspace:
-  host: ${var.workspace_url}
+{% endif -%}
 
+# Workspace address: the CLI uses your default profile or DATABRICKS_HOST. To pin a
+# target to a workspace, add this under it (variables are not allowed here):
+#   workspace:
+#     host: https://adb-1234567890123456.7.azuredatabricks.net
 targets:
   dev:
     default: true
@@ -22,3 +22,6 @@ targets:
 
   prod:
     mode: production
+    workspace:
+      # One copy per deploying identity. Deploy prod from CI, or use a shared folder.
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

@@ -1,6 +1,5 @@
 import dlt
 from pyspark.sql import functions as F
-from pyspark.sql.types import StructType
 
 SOURCE_PATH = spark.conf.get("source_path", "{{ source_path }}")
 
@@ -18,7 +17,7 @@ def ingest_raw():
         .option("cloudFiles.schemaLocation", f"{SOURCE_PATH}/_schema")
         .load(SOURCE_PATH)
         .withColumn("_ingested_at", F.current_timestamp())
-        .withColumn("_source_file", F.input_file_name())
+        .withColumn("_source_file", F.col("_metadata.file_path"))
     )
 
 
@@ -27,7 +26,8 @@ def ingest_raw():
     comment="Validated and cleaned records",
     table_properties={"quality": "silver"},
 )
-@dlt.expect_or_drop("valid_record", "TODO: add your data quality expectation")
+# TODO: replace with your own data quality rule (a SQL condition)
+@dlt.expect_or_drop("valid_record", "_source_file IS NOT NULL")
 def clean():
     # TODO: implement your cleaning and transformation logic
     return dlt.read_stream("raw_{{ project_name }}")

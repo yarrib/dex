@@ -22,11 +22,11 @@ from pathlib import Path
 
 import mlflow
 
-from {{ project_name }}.config import settings
 from {{ project_name }} import git_host, llm, terraform
+from {{ project_name }}.config import settings
 from {{ project_name }}.tools.change_request import parse_change_request
-from {{ project_name }}.tools.plan_reader import summarize_plan
-
+{% if run_terraform_plan %}from {{ project_name }}.tools.plan_reader import summarize_plan
+{% endif %}
 logger = logging.getLogger(__name__)
 
 
@@ -123,7 +123,8 @@ def _pr_body(change_request: str, plan_text: str) -> str:
         "never applied automatically.**",
     ]
     if plan_text:
-        body += ["", "<details><summary>terraform plan</summary>", "", "```", plan_text, "```", "</details>"]
+        body += ["", "<details><summary>terraform plan</summary>", ""]
+        body += ["```", plan_text, "```", "</details>"]
     return "\n".join(body)
 
 
@@ -134,10 +135,16 @@ def _coerce_bool(value: str | None) -> bool:
 def main() -> None:
     """CLI / job entry point."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description="{{ description }}")
+    parser = argparse.ArgumentParser(
+        description="{{ description }}"
+    )
     parser.add_argument("request", nargs="?", help="The change request (free text).")
-    parser.add_argument("--change-request", dest="change_request", help="Change request (job param).")
-    parser.add_argument("--dry-run", action="store_true", help="Draft + validate only; open no PR.")
+    parser.add_argument(
+        "--change-request", dest="change_request", help="Change request (job param)."
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Draft + validate only; open no PR."
+    )
     parser.add_argument(
         "--dry-run-flag", dest="dry_run_flag", default=None,
         help="Truthy string form of --dry-run (for Databricks job params).",

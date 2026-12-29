@@ -8,11 +8,9 @@ import os
 
 import mlflow
 from databricks.sdk import WorkspaceClient
-
 {% if include_vector_search %}
 from {{ project_name }}.tools.retriever import retrieve as _retrieve
 {% endif %}
-
 SYSTEM_PROMPT = """You are a helpful assistant for {{ project_name }}.
 
 # TODO: describe the agent's purpose and constraints here.

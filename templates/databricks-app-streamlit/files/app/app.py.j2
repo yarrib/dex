@@ -4,11 +4,9 @@ import os
 
 import streamlit as st
 from databricks.sdk import WorkspaceClient
-
 {% if include_auth %}
 from auth import require_auth
 {% endif %}
-
 st.set_page_config(
     page_title="{{ project_name | replace('_', ' ') | title }}",
     layout="wide",

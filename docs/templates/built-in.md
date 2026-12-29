@@ -28,8 +28,7 @@ components gated by boolean variables. Pick a profile with `--preset`; interacti
 is the power-user path.
 
 ```bash
-espal init -t dabs-platform --preset data_eng \
-    --presets-file templates/dabs-platform/presets.toml --dir my_bundle
+espal init -t dabs-platform --preset data_eng --dir my_bundle
 ```
 
 **Profiles** (from `presets.toml`):

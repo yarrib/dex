@@ -4,9 +4,9 @@ resources:
       name: ${bundle.target}-{{ project_name }}
 
       config:
-        served_models:
-          - model_name: ${var.catalog}.${var.schema}.{{ project_name }}
-            model_version: "1"
+        served_entities:
+          - entity_name: ${var.catalog}.${var.schema}.{{ project_name }}
+            entity_version: "1"
             scale_to_zero_enabled: true
             workload_size: Small
 

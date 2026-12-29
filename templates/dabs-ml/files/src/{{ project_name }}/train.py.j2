@@ -36,10 +36,16 @@ def train(catalog: str, schema: str, experiment_name: str) -> None:
         logger.info("Training complete for {{ project_name }} in %s.%s", catalog, schema)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Job entry point (see [project.scripts] in pyproject.toml)."""
+    logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description="{{ project_name }} training")
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--schema", required=True)
     parser.add_argument("--experiment-name", required=True)
     args = parser.parse_args()
     train(catalog=args.catalog, schema=args.schema, experiment_name=args.experiment_name)
+
+
+if __name__ == "__main__":
+    main()

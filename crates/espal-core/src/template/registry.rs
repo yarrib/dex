@@ -24,6 +24,25 @@ pub fn load_template(source: &TemplateSource, name: &str) -> Result<Template, Es
     }
 }
 
+/// The contents of the `presets.toml` shipped next to a template's manifest, if any.
+pub fn template_presets(source: &TemplateSource, name: &str) -> Result<Option<String>, EspalError> {
+    match source {
+        TemplateSource::Embedded => Ok(EMBEDDED_TEMPLATES
+            .get_file(format!("{name}/presets.toml"))
+            .and_then(|file| file.contents_utf8())
+            .map(str::to_string)),
+        TemplateSource::Directory(base) => {
+            let path = base.join(name).join("presets.toml");
+            if !path.exists() {
+                return Ok(None);
+            }
+            std::fs::read_to_string(&path)
+                .map(Some)
+                .map_err(|source| EspalError::Io { path, source })
+        }
+    }
+}
+
 /// List all available templates from the given source.
 pub fn list_templates(source: &TemplateSource) -> Result<Vec<TemplateMeta>, EspalError> {
     match source {
