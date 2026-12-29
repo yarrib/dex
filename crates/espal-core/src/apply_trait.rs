@@ -359,4 +359,40 @@ mod tests {
         let result = apply_trait(&t, dir.path(), &vars).unwrap();
         assert!(result.files_created.is_empty());
     }
+
+    fn render_update_agent(scope: &str) -> (String, String) {
+        let t = crate::traits::load_trait("update-agent", None).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let vars = HashMap::from(
+            [
+                ("scope", scope),
+                ("cadence", "daily"),
+                ("directive", "Stay on LTS runtimes."),
+                ("templates_dir", "templates"),
+            ]
+            .map(|(k, v)| (k.to_string(), minijinja::Value::from(v))),
+        );
+        apply_trait(&t, dir.path(), &vars).unwrap();
+        let read = |f: &str| std::fs::read_to_string(dir.path().join(".github").join(f)).unwrap();
+        (read("workflows/espal-agent.yml"), read("espal-agent.md"))
+    }
+
+    #[test]
+    fn update_agent_for_a_project_runs_update_first() {
+        let (workflow, directive) = render_update_agent("project");
+        assert!(workflow.contains("cron: \"23 5 * * *\""));
+        assert!(workflow.contains("espal update --no-prompt"));
+        assert!(workflow.contains("${{ secrets.ANTHROPIC_API_KEY }}"));
+        assert!(!workflow.contains("WebSearch"));
+        assert!(directive.contains("Stay on LTS runtimes."));
+    }
+
+    #[test]
+    fn update_agent_for_templates_checks_each_template() {
+        let (workflow, directive) = render_update_agent("templates");
+        assert!(!workflow.contains("espal update"));
+        assert!(workflow.contains("TEMPLATES_DIR: \"templates\""));
+        assert!(workflow.contains("espal init --template"));
+        assert!(directive.contains("Bump `version`"));
+    }
 }

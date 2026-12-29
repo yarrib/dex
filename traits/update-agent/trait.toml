@@ -1,0 +1,36 @@
+[trait]
+name = "update-agent"
+description = "Add a scheduled GitHub agent that opens update PRs, following a directive you write"
+version = "0.1.0"
+min_espal_version = "0.1.0"
+
+[[variables]]
+name = "scope"
+prompt = "What should it keep up to date? (project: this project, from its template / templates: the templates in this repo)"
+type = "choice"
+choices = ["project", "templates"]
+default = "project"
+
+[[variables]]
+name = "cadence"
+prompt = "How often should it run?"
+type = "choice"
+choices = ["weekly", "daily", "monthly"]
+default = "weekly"
+
+[[variables]]
+name = "directive"
+prompt = "Directive for the agent (edit .github/espal-agent.md later to change it)"
+type = "string"
+default = "Keep everything current. Make the smallest change that works."
+
+[[variables]]
+name = "templates_dir"
+prompt = "Directory that contains the template folders"
+type = "string"
+default = "."
+when = "scope == 'templates'"
+
+[[files]]
+src = ".github/"
+conflict = "error"

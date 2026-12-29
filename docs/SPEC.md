@@ -103,6 +103,11 @@ espal update [--ref <ref>] [--dry-run] [--no-prompt] [--dir <path>]
     latest for the source); --dry-run previews without writing. Requires the
     `.espal/` state written at `espal init` time (see §5.5).
 
+espal add update-agent [--dir <path>]
+    Add a scheduled GitHub Actions workflow plus a directive file. On each run
+    it updates the project from its template, or maintains the templates in a
+    template repo, and opens a pull request. See docs/usage/update-agent.md.
+
 espal context sync [--dir <path>] [--rebuild] [--limit <n>] [--all]
     Build/refresh the project-memory knowledge graph in .context/wiki/.
     Reads git history, classifies commits ([Decision]/[Evolution]/[Stability]/

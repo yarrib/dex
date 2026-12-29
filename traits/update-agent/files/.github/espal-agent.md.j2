@@ -1,0 +1,24 @@
+# Espalier agent directive
+
+The scheduled workflow in `.github/workflows/espal-agent.yml` reads this file on
+every run. Edit it to change what the agent does.
+
+## Directive
+
+{{ directive }}
+
+## Rules
+
+{% if scope == "templates" -%}
+- Only change files under the template folders in `{{ templates_dir }}`.
+- Bump `version` in `template.toml` for every template you change.
+- Check version numbers and API changes against official documentation. If you
+  can't confirm something, leave it alone and say so in the summary.
+- If nothing needs changing, change nothing.
+{%- else -%}
+- `espal update` has already run. Resolve any conflict markers it left.
+- `ours` is this project and `theirs` is the template. Keep this project's own
+  settings and logic unless the directive says otherwise.
+- Don't edit anything under `.espal/` or `.dex/`.
+{%- endif %}
+- Never delete or weaken a test to make a change fit.

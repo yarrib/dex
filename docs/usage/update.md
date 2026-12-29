@@ -69,6 +69,11 @@ user-editable there). `pre_update` runs before anything is planned;
 answers, prompt for confirmation unless `--no-prompt` is passed, and are
 non-fatal — a failing hook warns rather than aborting.
 
+## On a schedule
+
+To have GitHub run updates and open pull requests for you, see
+[Scheduled updates](update-agent.md).
+
 ## Offline
 
 Updates work offline for directory and embedded templates. For remote

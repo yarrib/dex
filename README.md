@@ -47,6 +47,9 @@ espal tf plan             # → terraform plan
 
 See [Extending Espalier](docs/extending.md) and [Building Org Templates](docs/templates/org-templates-guide.md) for how to share templates and pass-throughs across your team, or jump straight to the runnable [`examples/`](examples/README.md) for a complete org setup you can copy.
 
+To get template updates as pull requests on a schedule, run `espal add update-agent`.
+See [Scheduled updates](docs/usage/update-agent.md).
+
 ## Development
 
 Requires [Rust](https://rustup.rs/) stable.

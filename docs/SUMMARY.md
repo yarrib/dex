@@ -9,6 +9,7 @@
 - [Overview](usage/index.md)
 - [espal init](usage/init.md)
 - [espal update](usage/update.md)
+- [Scheduled updates](usage/update-agent.md)
 - [Templates](usage/templates.md)
 - [espal agent new](usage/agent.md)
 - [espal agent-env init](usage/agent-env.md)
