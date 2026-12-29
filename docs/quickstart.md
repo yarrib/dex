@@ -8,7 +8,7 @@ Install Espalier and scaffold your first project in under a minute.
 curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 ```
 
-See [Installation](installation.md) for platform-specific binaries and Windows instructions.
+See [Installation](installation.md) for manual downloads and Windows options.
 
 ## 2. Scaffold a project
 

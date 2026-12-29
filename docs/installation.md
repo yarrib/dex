@@ -24,7 +24,8 @@ After install, `espal` is available globally:
 espal --help
 ```
 
-> **Note:** The install script supports Linux and macOS. For Windows, use the manual install path below.
+> **Note:** The install script supports Linux and macOS. There is no Windows binary yet. On Windows, use
+> WSL, or [build from source](#build-from-source).
 
 ## Manual install
 
@@ -37,7 +38,6 @@ espal --help
 | Linux aarch64 | `espal-linux-aarch64` |
 | macOS Apple Silicon | `espal-macos-aarch64` |
 | macOS Intel | `espal-macos-x86_64` |
-| Windows x86\_64 | `espal-windows-x86_64.exe` |
 
 3. Make it executable and move it onto your `PATH`:
 
