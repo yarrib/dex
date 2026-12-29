@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-545ddfca.js";
+            window.path_to_searchindex_js = "searchindex-7179a747.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-2b7c9c8f.js"></script>
+        <script src="toc-e5791c40.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -235,22 +235,20 @@ the <code>gh</code> CLI it still pushes the branch — open the PR manually.</p>
 <ol>
 <li>Validates the tag format (<code>v&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt;</code>) and that it matches <code>Cargo.toml</code></li>
 <li>Generates a changelog from conventional commits (git-cliff)</li>
-<li>Builds native binaries:
-<ul>
-<li>Linux x86_64 (musl)</li>
-<li>Linux aarch64 (musl)</li>
-<li>macOS Apple Silicon</li>
-<li>macOS Intel</li>
-</ul>
-</li>
-<li>Creates the GitHub Release <strong>as a draft</strong> with the binaries attached</li>
+<li>Builds the Linux binaries (x86_64 and aarch64, musl)</li>
+<li>Creates the GitHub Release <strong>as a draft</strong> with the Linux binaries attached</li>
+<li>Builds the macOS binaries (Apple Silicon and Intel) and adds each one to the release</li>
 </ol>
+<p>The macOS builds are optional. If GitHub has no macOS runner free, those jobs fail and
+the run shows red, but the draft is still there with the Linux binaries. Use <strong>Re-run
+failed jobs</strong> later to add the missing files. This works after publishing too.</p>
 <h3 id="5-review-the-draft-then-publish"><a class="header" href="#5-review-the-draft-then-publish">5. Review the draft, then publish</a></h3>
 <p>The release is created as a <strong>draft</strong> — built and tagged automatically, but not
 yet public. This is the human checkpoint:</p>
 <ul>
 <li>Open the draft under <a href="https://github.com/yarrib/espalier/releases">Releases</a></li>
-<li>Confirm binaries are attached for all platforms and the changelog looks right</li>
+<li>Confirm both Linux binaries are attached and the changelog looks right</li>
+<li>Check for the macOS binaries. Until they are attached, the install script fails on Macs</li>
 <li>Click <strong>Publish release</strong> to make it public</li>
 </ul>
 <p>The docs site redeploys automatically right after the tag is pushed (see below),
