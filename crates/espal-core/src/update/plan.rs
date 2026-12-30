@@ -5,7 +5,7 @@
 //! anything touches disk (mirrors `plan_mcp_client` / `apply_mcp_plan`).
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::compat::{align_renamed_config, project_path};
 use crate::error::EspalError;
@@ -41,6 +41,35 @@ impl UpdatePlan {
     pub fn is_noop(&self) -> bool {
         self.report.is_empty()
     }
+
+    /// A unified diff for each file whose contents would change.
+    #[must_use]
+    pub fn diffs(&self, project_dir: &Path) -> Vec<(PathBuf, String)> {
+        self.changes
+            .iter()
+            .filter_map(|change| {
+                let new = change.content.as_deref()?;
+                let current = project_path(project_dir, &change.path);
+                let old = std::fs::read_to_string(current).unwrap_or_default();
+                (old != new).then(|| {
+                    let diff = diffy::create_patch(&old, new).to_string();
+                    (change.path.clone(), diff)
+                })
+            })
+            .collect()
+    }
+}
+
+/// Whether a project has uncommitted changes, or `None` if it isn't in git.
+#[must_use]
+pub fn uncommitted_changes(project_dir: &Path) -> Option<bool> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(project_dir)
+        .args(["status", "--porcelain", "--", "."])
+        .output()
+        .ok()?;
+    out.status.success().then_some(!out.stdout.is_empty())
 }
 
 /// Compute the update without touching the filesystem.

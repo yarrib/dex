@@ -151,6 +151,9 @@ pub enum McpError {
 /// Errors related to template operations.
 #[derive(Debug, thiserror::Error)]
 pub enum TemplateError {
+    #[error("{0}")]
+    InvalidAnswers(String),
+
     #[error("template not found: {0}")]
     NotFound(String),
 

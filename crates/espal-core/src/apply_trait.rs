@@ -1,6 +1,6 @@
 //! Apply a trait to an existing project directory.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::error::{EspalError, TemplateError};
@@ -19,12 +19,23 @@ pub struct TraitResult {
     pub directories_created: Vec<PathBuf>,
 }
 
-/// Apply a trait to `target_dir` using the given variable values.
+/// What adding a trait would do. Computing it writes nothing.
+#[derive(Debug, Default)]
+pub struct TraitPlan {
+    /// New (or replaced) files: relative path and rendered content.
+    pub files: BTreeMap<PathBuf, String>,
+    /// Text to append to existing files, in order.
+    pub patches: Vec<(PathBuf, String)>,
+    /// Files left alone because they already exist.
+    pub skipped: Vec<PathBuf>,
+}
+
+/// Work out what adding a trait to `target_dir` would do.
 ///
 /// # File conflicts
 ///
 /// Each `[[files]]` rule carries a `conflict` policy:
-/// - `error` (default) — abort if the destination file already exists.
+/// - `error` (default) — fail if the destination file already exists.
 /// - `overwrite` — replace the existing file.
 /// - `skip` — leave the existing file and continue.
 ///
@@ -32,51 +43,33 @@ pub struct TraitResult {
 ///
 /// `[[patches]]` rules append rendered content to an existing file. If the
 /// target file does not yet exist, it is created.
-pub fn apply_trait(
+pub fn plan_trait(
     t: &Trait,
     target_dir: &Path,
     variables: &HashMap<String, minijinja::Value>,
-) -> Result<TraitResult, EspalError> {
+) -> Result<TraitPlan, EspalError> {
     let engine = TemplateEngine::new();
     let context = minijinja::Value::from_serialize(variables);
+    let mut plan = TraitPlan::default();
 
-    let mut files_created = Vec::new();
-    let mut files_patched = Vec::new();
-    let mut files_skipped = Vec::new();
-    let mut directories_created = Vec::new();
-
-    // `espal add` operates on an existing project; create target_dir only as a fallback.
-    if !target_dir.exists() {
-        std::fs::create_dir_all(target_dir).map_err(|source| EspalError::Io {
-            path: target_dir.to_path_buf(),
-            source,
-        })?;
-        directories_created.push(target_dir.to_path_buf());
-    }
-
-    // --- Write files ---
     for (rel_path, content) in &t.files {
         if !should_include_file(rel_path, &t.file_rules, variables) {
             continue;
         }
 
-        // Render the path itself (supports `{{ var }}` in directory/file names).
-        let rendered_path_str = engine.render_path(&rel_path.to_string_lossy(), &context)?;
-        let rendered_path = PathBuf::from(&rendered_path_str);
-
-        // Strip `.j2` extension.
-        let final_path = if rendered_path.extension().and_then(|e| e.to_str()) == Some("j2") {
-            rendered_path.with_extension("")
+        // Render the path itself (supports `{{ var }}` in directory/file names),
+        // then strip the `.j2` extension.
+        let rendered = PathBuf::from(engine.render_path(&rel_path.to_string_lossy(), &context)?);
+        let is_template = rel_path.extension().and_then(|e| e.to_str()) == Some("j2");
+        let final_path = if is_template {
+            rendered.with_extension("")
         } else {
-            rendered_path
+            rendered
         };
 
         let dest = target_dir.join(&final_path);
-
-        // Apply conflict policy when destination already exists.
         if dest.exists() {
-            let policy = get_conflict_policy(rel_path, &t.file_rules);
-            match policy {
+            match get_conflict_policy(rel_path, &t.file_rules) {
                 ConflictPolicy::Error => {
                     return Err(EspalError::Template(TemplateError::InvalidManifest(
                         format!(
@@ -86,61 +79,67 @@ pub fn apply_trait(
                     )));
                 }
                 ConflictPolicy::Skip => {
-                    files_skipped.push(final_path);
+                    plan.skipped.push(final_path);
                     continue;
                 }
-                ConflictPolicy::Overwrite => {} // fall through to write
+                ConflictPolicy::Overwrite => {}
             }
         }
 
-        // Create parent directories.
-        if let Some(parent) = dest.parent()
-            && !parent.exists()
-        {
-            std::fs::create_dir_all(parent).map_err(|source| EspalError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-            directories_created.push(parent.to_path_buf());
-        }
-
-        // Render content if it's a Jinja2 template.
-        let is_template = rel_path.extension().and_then(|e| e.to_str()) == Some("j2");
-        let rendered_content = if is_template {
+        let content = if is_template {
             engine.render_string(content, &context)?
         } else {
             content.clone()
         };
-
-        std::fs::write(&dest, &rendered_content).map_err(|source| EspalError::Io {
-            path: dest.clone(),
-            source,
-        })?;
-        files_created.push(final_path);
+        plan.files.insert(final_path, content);
     }
 
-    // --- Apply patches ---
     for patch in &t.patches {
-        // Check optional condition.
-        if let Some(condition) = &patch.condition {
-            let is_truthy = variables
-                .get(condition)
-                .map(|v| v.is_true())
-                .unwrap_or(false);
-            if !is_truthy {
-                continue;
-            }
+        if let Some(condition) = &patch.condition
+            && !variables.get(condition).is_some_and(|v| v.is_true())
+        {
+            continue;
         }
+        let target = crate::compat::project_path(target_dir, Path::new(&patch.target));
+        plan.patches.push((
+            target
+                .strip_prefix(target_dir)
+                .unwrap_or(&target)
+                .to_path_buf(),
+            engine.render_string(&patch.append, &context)?,
+        ));
+    }
 
-        let target_path = crate::compat::project_path(target_dir, Path::new(&patch.target));
+    Ok(plan)
+}
 
-        // Render the append content.
-        let rendered_append = engine.render_string(&patch.append, &context)?;
+/// Apply a trait to `target_dir` using the given variable values. Conflicts are
+/// found before anything is written; see [`plan_trait`] for the rules.
+pub fn apply_trait(
+    t: &Trait,
+    target_dir: &Path,
+    variables: &HashMap<String, minijinja::Value>,
+) -> Result<TraitResult, EspalError> {
+    let plan = plan_trait(t, target_dir, variables)?;
+    let mut directories_created = Vec::new();
 
+    // `espal add` operates on an existing project; create target_dir only as a fallback.
+    create_dir(target_dir, &mut directories_created)?;
+
+    for (path, content) in &plan.files {
+        let dest = target_dir.join(path);
+        if let Some(parent) = dest.parent() {
+            create_dir(parent, &mut directories_created)?;
+        }
+        write(&dest, content)?;
+    }
+
+    for (path, append) in &plan.patches {
+        let dest = target_dir.join(path);
         // Read existing content (create the file if missing).
-        let mut existing = if target_path.exists() {
-            std::fs::read_to_string(&target_path).map_err(|source| EspalError::Io {
-                path: target_path.clone(),
+        let mut existing = if dest.exists() {
+            std::fs::read_to_string(&dest).map_err(|source| EspalError::Io {
+                path: dest.clone(),
                 source,
             })?
         } else {
@@ -151,25 +150,34 @@ pub fn apply_trait(
         if !existing.is_empty() && !existing.ends_with('\n') {
             existing.push('\n');
         }
-        existing.push_str(&rendered_append);
-
-        std::fs::write(&target_path, &existing).map_err(|source| EspalError::Io {
-            path: target_path.clone(),
-            source,
-        })?;
-        files_patched.push(
-            target_path
-                .strip_prefix(target_dir)
-                .unwrap_or(&target_path)
-                .to_path_buf(),
-        );
+        existing.push_str(append);
+        write(&dest, &existing)?;
     }
 
     Ok(TraitResult {
-        files_created,
-        files_patched,
-        files_skipped,
+        files_created: plan.files.into_keys().collect(),
+        files_patched: plan.patches.into_iter().map(|(path, _)| path).collect(),
+        files_skipped: plan.skipped,
         directories_created,
+    })
+}
+
+fn create_dir(dir: &Path, created: &mut Vec<PathBuf>) -> Result<(), EspalError> {
+    if dir.exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir).map_err(|source| EspalError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    created.push(dir.to_path_buf());
+    Ok(())
+}
+
+fn write(path: &Path, content: &str) -> Result<(), EspalError> {
+    std::fs::write(path, content).map_err(|source| EspalError::Io {
+        path: path.to_path_buf(),
+        source,
     })
 }
 
@@ -269,6 +277,26 @@ mod tests {
         let t = make_trait(files, rules, vec![]);
         let result = apply_trait(&t, dir.path(), &HashMap::new());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn conflict_is_found_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("b.txt"), "existing").unwrap();
+        let files = ["a.txt", "b.txt", "c.txt"]
+            .map(|f| (PathBuf::from(f), "new".to_string()))
+            .into();
+
+        assert!(
+            apply_trait(
+                &make_trait(files, vec![], vec![]),
+                dir.path(),
+                &HashMap::new()
+            )
+            .is_err()
+        );
+        assert!(!dir.path().join("a.txt").exists());
+        assert!(!dir.path().join("c.txt").exists());
     }
 
     #[test]

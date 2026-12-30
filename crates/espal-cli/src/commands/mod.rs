@@ -4,6 +4,7 @@ pub mod agent_env;
 pub mod context;
 pub mod init;
 pub mod mcp;
+pub mod mcp_server;
 pub mod passthrough;
 pub mod prompting;
 pub mod run;

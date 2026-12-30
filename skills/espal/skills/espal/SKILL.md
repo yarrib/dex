@@ -8,9 +8,19 @@ description: Start, update and extend projects with Espalier (the `espal` comman
 Espalier starts projects from templates and keeps them up to date as the templates
 change. A project made with it has an `espal.toml` and a `.espal/` folder.
 
-If the `espal` MCP tools are available, use them for listing templates and creating
-projects. Otherwise use the commands below. `espal <command> --help` is the authority
-on options.
+If the `espal` MCP tools are available, use them. They do the same as the commands below,
+check values first, and only replace files if told to. They never run a project's commands. Otherwise use the
+commands. `espal <command> --help` is the authority on options.
+
+| Task | MCP tools | Command |
+|---|---|---|
+| Start a project | `list_templates`, `get_template_variables`, `scaffold_project` | `espal init` |
+| Start an AI agent project | `scaffold_agent` | `espal agent new` |
+| See a project's template and tasks | `get_project` | read `espal.toml` |
+| Bring in template changes | `preview_update`, then `apply_update` | `espal update` |
+| Add CI, Docker and so on | `list_traits`, `add_trait` | `espal add` |
+
+After creating a project, tell the user which defaults were used.
 
 ## Start a project
 

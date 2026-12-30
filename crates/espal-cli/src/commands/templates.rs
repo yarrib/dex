@@ -5,8 +5,8 @@ use console::style;
 
 use espal_core::EspalError;
 use espal_core::config::{load_espal_config, resolve_remote};
-use espal_core::template::TemplateSource;
 use espal_core::template::registry::{list_templates, load_template};
+use espal_core::template::{TemplateSource, load_catalog};
 
 use crate::output;
 
@@ -103,59 +103,57 @@ fn run_list(args: ListArgs) -> Result<(), EspalError> {
 }
 
 fn run_show(args: ShowArgs) -> Result<(), EspalError> {
-    let sources = collect_sources()?;
+    // The same lookup as `espal init`, so a team's template wins over a built-in
+    // one with the same name.
+    let catalog = load_catalog(false)?;
+    for warning in &catalog.warnings {
+        output::print_warning(warning);
+    }
+    let tmpl = catalog.get(&args.name)?.load()?;
 
-    for (_, source) in &sources {
-        if let Ok(tmpl) = load_template(source, &args.name) {
+    println!(
+        "\n{} {}\n",
+        style("Template:").bold(),
+        style(&tmpl.meta.name).cyan().bold()
+    );
+    println!(
+        "  {}  {}",
+        style("Description:").dim(),
+        tmpl.meta.description
+    );
+    println!("  {}       {}", style("Version:").dim(), tmpl.meta.version);
+
+    if !tmpl.variables.is_empty() {
+        println!("\n  {}", style("Variables:").bold());
+        for var in &tmpl.variables {
+            let required = if var.required { " (required)" } else { "" };
+            let default = var
+                .default
+                .as_ref()
+                .map(|v| format!("  default: {v}"))
+                .unwrap_or_default();
             println!(
-                "\n{} {}\n",
-                style("Template:").bold(),
-                style(&tmpl.meta.name).cyan().bold()
+                "    {}{}{}",
+                style(format!("{:<20}", var.name)).cyan(),
+                style(&var.prompt).dim(),
+                style(format!("{required}{default}")).dim(),
             );
-            println!(
-                "  {}  {}",
-                style("Description:").dim(),
-                tmpl.meta.description
-            );
-            println!("  {}       {}", style("Version:").dim(), tmpl.meta.version);
-
-            if !tmpl.variables.is_empty() {
-                println!("\n  {}", style("Variables:").bold());
-                for var in &tmpl.variables {
-                    let required = if var.required { " (required)" } else { "" };
-                    let default = var
-                        .default
-                        .as_ref()
-                        .map(|v| format!("  default: {v}"))
-                        .unwrap_or_default();
-                    println!(
-                        "    {}{}{}",
-                        style(format!("{:<20}", var.name)).cyan(),
-                        style(&var.prompt).dim(),
-                        style(format!("{required}{default}")).dim(),
-                    );
-                }
-            }
-
-            if !tmpl.suggested_skills.is_empty() {
-                println!(
-                    "\n  {}  {}",
-                    style("Suggested skills:").dim(),
-                    style(tmpl.suggested_skills.join(", ")).cyan()
-                );
-            }
-
-            println!(
-                "\n  Run {} to scaffold.\n",
-                style(format!("espal init -t {}", args.name)).cyan()
-            );
-            return Ok(());
         }
     }
 
-    Err(EspalError::Config(espal_core::error::ConfigError::Invalid(
-        format!("template '{}' not found", args.name),
-    )))
+    if !tmpl.suggested_skills.is_empty() {
+        println!(
+            "\n  {}  {}",
+            style("Suggested skills:").dim(),
+            style(tmpl.suggested_skills.join(", ")).cyan()
+        );
+    }
+
+    println!(
+        "\n  Run {} to scaffold.\n",
+        style(format!("espal init -t {}", args.name)).cyan()
+    );
+    Ok(())
 }
 
 fn collect_sources() -> Result<Vec<(String, TemplateSource)>, EspalError> {

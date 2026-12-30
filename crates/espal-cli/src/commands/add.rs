@@ -5,15 +5,14 @@ use std::path::PathBuf;
 
 use clap::Args;
 use console::style;
-use dialoguer::{Confirm, Input, Select};
 
-use espal_core::EspalError;
-use espal_core::apply_trait;
 use espal_core::config::{load_project_config, record_trait};
 use espal_core::error::ConfigError;
-use espal_core::template::variables::VariableType;
+use espal_core::template::answers::{evaluate_when, skipped_default, toml_value_to_string};
 use espal_core::traits::{list_traits, load_trait};
+use espal_core::{EspalError, apply_trait, plan_trait};
 
+use crate::commands::prompting::prompt_variable;
 use crate::output;
 
 #[derive(Args)]
@@ -102,73 +101,12 @@ pub fn run(args: AddArgs) -> Result<(), EspalError> {
         if let Some(when_expr) = &spec.when
             && !evaluate_when(when_expr, &variables)
         {
-            let default_val = match spec.var_type {
-                VariableType::Bool => {
-                    let b = effective_default.is_empty() || effective_default == "true";
-                    minijinja::Value::from(b)
-                }
-                _ => minijinja::Value::from(effective_default),
-            };
-            variables.insert(spec.name.clone(), default_val);
+            variables.insert(spec.name.clone(), skipped_default(spec, &effective_default));
             continue;
         }
 
-        if args.no_prompt || args.dry_run {
-            let val = match spec.var_type {
-                VariableType::Bool => {
-                    let b = effective_default.is_empty() || effective_default == "true";
-                    minijinja::Value::from(b)
-                }
-                VariableType::Choice => {
-                    let v = if effective_default.is_empty() {
-                        spec.choices
-                            .as_ref()
-                            .and_then(|c| c.first().cloned())
-                            .unwrap_or_default()
-                    } else {
-                        effective_default
-                    };
-                    minijinja::Value::from(v)
-                }
-                _ => minijinja::Value::from(effective_default),
-            };
-            variables.insert(spec.name.clone(), val);
-        } else {
-            let val = match spec.var_type {
-                VariableType::Choice => {
-                    let choices = spec.choices.as_deref().unwrap_or(&[]);
-                    let default_idx = choices
-                        .iter()
-                        .position(|c| c == &effective_default)
-                        .unwrap_or(0);
-                    let selection = Select::new()
-                        .with_prompt(&spec.prompt)
-                        .items(choices)
-                        .default(default_idx)
-                        .interact()
-                        .map_err(io_error)?;
-                    minijinja::Value::from(choices[selection].clone())
-                }
-                VariableType::Bool => {
-                    let default = effective_default.is_empty() || effective_default == "true";
-                    let answer = Confirm::new()
-                        .with_prompt(&spec.prompt)
-                        .default(default)
-                        .interact()
-                        .map_err(io_error)?;
-                    minijinja::Value::from(answer)
-                }
-                _ => {
-                    let mut input = Input::<String>::new().with_prompt(&spec.prompt);
-                    if !effective_default.is_empty() {
-                        input = input.default(effective_default.clone());
-                    }
-                    let answer = input.interact_text().map_err(io_error)?;
-                    minijinja::Value::from(answer)
-                }
-            };
-            variables.insert(spec.name.clone(), val);
-        }
+        let val = prompt_variable(spec, &effective_default, args.no_prompt || args.dry_run)?;
+        variables.insert(spec.name.clone(), val);
     }
 
     if args.dry_run {
@@ -176,15 +114,23 @@ pub fn run(args: AddArgs) -> Result<(), EspalError> {
             "{}",
             style("Dry run — no files will be written.\n").yellow()
         );
+        let plan = plan_trait(&t, &target, &variables)?;
         println!("Files that would be created:");
-        for rel_path in t.files.keys() {
-            println!("  {} {}", style("+").green(), rel_path.display());
+        for path in plan.files.keys() {
+            println!("  {} {}", style("+").green(), path.display());
         }
-        if !t.patches.is_empty() {
+        if !plan.patches.is_empty() {
             println!("\nFiles that would be patched:");
-            for patch in &t.patches {
-                println!("  {} {}", style("~").cyan(), patch.target);
+            for (path, _) in &plan.patches {
+                println!("  {} {}", style("~").cyan(), path.display());
             }
+        }
+        for path in &plan.skipped {
+            println!(
+                "\n  {} {} (already exists, would be skipped)",
+                style("skipped").yellow(),
+                path.display()
+            );
         }
         return Ok(());
     }
@@ -235,33 +181,4 @@ pub fn list() -> Result<(), EspalError> {
         println!("  {:20} {}", style(&t.name).cyan(), t.description);
     }
     Ok(())
-}
-
-fn toml_value_to_string(v: &toml::Value) -> String {
-    match v {
-        toml::Value::String(s) => s.clone(),
-        toml::Value::Boolean(b) => b.to_string(),
-        toml::Value::Integer(i) => i.to_string(),
-        toml::Value::Float(f) => f.to_string(),
-        other => other.to_string(),
-    }
-}
-
-fn io_error(e: impl std::fmt::Display) -> EspalError {
-    EspalError::Io {
-        path: PathBuf::from("<stdin>"),
-        source: std::io::Error::other(e.to_string()),
-    }
-}
-
-/// Evaluate a Jinja2 boolean expression against already-resolved variables.
-///
-/// Returns `true` if the expression evaluates to a truthy value, `false` otherwise
-/// (including on evaluation errors, so a bad `when` expression silently skips the
-/// variable rather than crashing the prompt loop).
-fn evaluate_when(expr: &str, vars: &HashMap<String, minijinja::Value>) -> bool {
-    let env = minijinja::Environment::new();
-    let source = format!("{{% if {expr} %}}true{{% else %}}false{{% endif %}}");
-    env.render_str(&source, vars)
-        .is_ok_and(|r| r.trim() == "true")
 }

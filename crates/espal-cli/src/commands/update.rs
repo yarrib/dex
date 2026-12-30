@@ -12,16 +12,16 @@ use clap::Args;
 use console::style;
 use dialoguer::Confirm;
 
+use espal_core::template::answers::{
+    evaluate_when, skipped_default, toml_val_to_minijinja, toml_value_to_string,
+};
 use espal_core::update::{
     apply_update, baseline_path, load_state_manifest, plan_update, resolve_new_template,
     save_recovered_baseline,
 };
 use espal_core::{EspalError, Template, UpdateReport};
 
-use crate::commands::prompting::{
-    evaluate_when, io_error, prompt_variable, skipped_default, toml_val_to_minijinja,
-    toml_value_to_string,
-};
+use crate::commands::prompting::{io_error, prompt_variable};
 use crate::output;
 
 #[derive(Args)]
