@@ -11,6 +11,7 @@ pub mod context_graph;
 pub mod context_map;
 pub mod error;
 pub mod mcp;
+pub mod project;
 pub mod scaffold;
 pub mod setup;
 pub mod skills;
@@ -22,7 +23,7 @@ pub use agent_env::{
     AgentEnvFilePlan, AgentEnvManifest, AgentEnvPlan, FileState, apply_agent_env_plan,
     plan_agent_env_init,
 };
-pub use apply_trait::{TraitResult, apply_trait};
+pub use apply_trait::{TraitPlan, TraitResult, apply_trait, plan_trait};
 pub use compat::{agent_env_manifest_path, project_config_path};
 pub use config::{
     EspalConfig, PassthroughSpec, ProjectConfig, ProjectSkillsConfig, RemoteSource, git_head_sha,
@@ -37,6 +38,7 @@ pub use context_graph::{
 pub use context_map::{ContextMap, write_context_map};
 pub use error::{AgentEnvError, ContextError, EspalError, McpError, SkillError, UpdateError};
 pub use mcp::{McpClient, McpInstallPlan, apply_mcp_plan, build_client_config, plan_mcp_client};
+pub use project::{CreatedProject, create_project, existing_files};
 pub use scaffold::{RenderedTree, ScaffoldResult, render_tree, scaffold};
 pub use setup::{CodingAgent, SetupPlan, SetupScope, apply_setup, plan_setup};
 pub use skills::{

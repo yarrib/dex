@@ -599,8 +599,7 @@ fn git_pull(dest: &Path, git_ref: Option<&str>) {
 /// `[project].traits`. Idempotent: re-applying a trait that is already
 /// listed is a no-op.
 ///
-/// Uses `toml::Value` for round-trip editing. Note: TOML comments in
-/// `espal.toml` are not preserved by this operation.
+/// Edits the file in place, so comments and layout are kept.
 pub fn record_trait(project_dir: &Path, trait_name: &str) -> Result<(), EspalError> {
     let path = compat::project_config_path(project_dir);
     let content = std::fs::read_to_string(&path).map_err(|source| EspalError::Io {
@@ -608,37 +607,29 @@ pub fn record_trait(project_dir: &Path, trait_name: &str) -> Result<(), EspalErr
         source,
     })?;
 
-    let mut doc: toml::Value = toml::from_str(&content).map_err(ConfigError::Parse)?;
+    let mut doc: toml_edit::DocumentMut = content
+        .parse()
+        .map_err(|e: toml_edit::TomlError| ConfigError::Invalid(e.to_string()))?;
 
-    if let Some(project) = doc.get_mut("project") {
-        match project.get_mut("traits") {
-            Some(toml::Value::Array(arr)) => {
-                let name_val = toml::Value::String(trait_name.to_string());
-                if !arr.contains(&name_val) {
-                    arr.push(name_val);
-                }
-            }
-            Some(_) => {} // malformed traits field — leave it alone
-            None => {
-                if let toml::Value::Table(t) = project {
-                    t.insert(
-                        "traits".to_string(),
-                        toml::Value::Array(vec![toml::Value::String(trait_name.to_string())]),
-                    );
-                }
-            }
+    if let Some(project) = doc
+        .get_mut("project")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        let traits = project
+            .entry("traits")
+            .or_insert_with(|| toml_edit::value(toml_edit::Array::new()));
+        // A malformed traits field is left alone.
+        if let Some(list) = traits.as_array_mut()
+            && !list.iter().any(|v| v.as_str() == Some(trait_name))
+        {
+            list.push(trait_name);
         }
     }
 
-    let new_content = toml::to_string_pretty(&doc)
-        .map_err(|e| EspalError::Config(ConfigError::Invalid(e.to_string())))?;
-
-    std::fs::write(&path, new_content).map_err(|source| EspalError::Io {
+    std::fs::write(&path, doc.to_string()).map_err(|source| EspalError::Io {
         path: path.clone(),
         source,
-    })?;
-
-    Ok(())
+    })
 }
 
 /// Add the settings in `template` that `local` doesn't have. Values, comments and
@@ -988,6 +979,18 @@ workspace_url = "https://etl.cloud.databricks.com"
 
         let config = load_project_config(&espal_toml).unwrap();
         assert_eq!(config.project.traits, vec!["docker"]);
+    }
+
+    #[test]
+    fn record_trait_keeps_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("espal.toml");
+        let before =
+            "# ours\n[project]\nname = \"x\" # name\n\n[tasks.test]\ncommand = \"pytest\"\n";
+        std::fs::write(&path, before).unwrap();
+        record_trait(dir.path(), "docker").unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(after.replace("traits = [\"docker\"]\n", ""), before);
     }
 
     #[test]

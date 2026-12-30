@@ -599,6 +599,11 @@ fn mcp_tools_list_returns_all_tools() {
         "get_template_variables",
         "scaffold_project",
         "scaffold_agent",
+        "get_project",
+        "preview_update",
+        "apply_update",
+        "list_traits",
+        "add_trait",
     ] {
         assert!(names.contains(&expected), "missing tool: {expected}");
     }
@@ -669,7 +674,7 @@ fn mcp_scaffold_agent_honors_ai_tools_variable() {
     let project_dir = base.path().join("cursoronly");
 
     let req = format!(
-        r#"{{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","dir":"{}","variables":{{"project_name":"cursoronly","ai_tools":"cursor"}}}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","dir":"{}","variables":{{"project_name":"cursoronly","description":"test","ai_tools":"cursor"}}}}}}}}"#,
         project_dir.display()
     );
     let responses = mcp_call(&format!("{req}\n"));
@@ -753,6 +758,323 @@ fn mcp_scaffold_agent_invalid_sdk_returns_error() {
     assert_eq!(responses.len(), 1);
     let is_error = responses[0]["result"]["isError"].as_bool().unwrap_or(false);
     assert!(is_error, "expected error for invalid sdk");
+}
+
+/// Call one MCP tool with user config and cache kept inside `home`. Returns the
+/// reply's text, as `Err` when the tool reported an error.
+fn mcp_tool(home: &std::path::Path, name: &str, args: serde_json::Value) -> Result<String, String> {
+    let request = serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": name, "arguments": args }
+    });
+    let output = espal()
+        .args(["mcp", "serve"])
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .write_stdin(format!("{request}\n"))
+        .output()
+        .unwrap();
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let text = reply["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no text in {reply}"))
+        .to_string();
+    if reply["result"]["isError"] == true {
+        Err(text)
+    } else {
+        Ok(text)
+    }
+}
+
+fn commit_all(dir: &std::path::Path, message: &str) {
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-q", "-m", message]);
+}
+
+#[test]
+fn mcp_negotiates_the_protocol_version() {
+    for (asked, expected) in [
+        ("2025-11-25", "2025-06-18"),
+        ("2025-06-18", "2025-06-18"),
+        ("2025-03-26", "2024-11-05"),
+        ("2024-11-05", "2024-11-05"),
+    ] {
+        let req = serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": { "protocolVersion": asked }
+        });
+        let reply = &mcp_call(&format!("{req}\n"))[0]["result"];
+        assert_eq!(reply["protocolVersion"], expected, "asked for {asked}");
+        assert!(reply["instructions"].as_str().is_some());
+    }
+}
+
+#[test]
+fn mcp_and_init_create_the_same_project() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config/espal");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("standards.toml"), "author = \"Data Team\"\n").unwrap();
+
+    // Same folder name, so both derive the same project name.
+    let by_hand = home.path().join("a/my-lib");
+    let by_agent = home.path().join("b/my-lib");
+    std::fs::create_dir_all(&by_hand).unwrap();
+    // An empty PATH keeps `init` from running the template's `uv sync`.
+    espal()
+        .args([
+            "init",
+            "--template",
+            "python-package",
+            "--no-prompt",
+            "--dir",
+        ])
+        .arg(&by_hand)
+        .env("HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path().join("config"))
+        .env("PATH", "")
+        .assert()
+        .success();
+    let text = mcp_tool(
+        home.path(),
+        "scaffold_project",
+        serde_json::json!({"template": "python-package", "dir": by_agent}),
+    )
+    .unwrap();
+
+    let tree = |root: &std::path::Path| {
+        let mut files = std::collections::BTreeMap::new();
+        let mut todo = vec![root.to_path_buf()];
+        while let Some(dir) = todo.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    todo.push(path);
+                } else {
+                    let name = path.strip_prefix(root).unwrap().to_path_buf();
+                    files.insert(name, std::fs::read_to_string(&path).unwrap());
+                }
+            }
+        }
+        files
+    };
+    let (hand, agent) = (tree(&by_hand), tree(&by_agent));
+    assert!(hand.contains_key(std::path::Path::new("espal.toml")));
+    assert_eq!(
+        hand.keys().collect::<Vec<_>>(),
+        agent.keys().collect::<Vec<_>>()
+    );
+    for (name, content) in &hand {
+        if name.ends_with(".context-map.json") {
+            continue; // holds the time it was written
+        }
+        assert_eq!(content, &agent[name], "{} differs", name.display());
+    }
+
+    assert!(text.contains("author: Data Team"), "{text}");
+    assert!(text.contains("project_name: my_lib"), "{text}");
+    assert!(text.contains("`uv sync`"), "{text}");
+}
+
+#[test]
+fn mcp_scaffold_refuses_bad_values_and_existing_files() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("proj");
+
+    let err = mcp_tool(
+        home.path(),
+        "scaffold_project",
+        serde_json::json!({
+            "template": "python-package", "dir": dir,
+            "variables": {"project_name": "Not Valid", "nope": 1}
+        }),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("Not Valid") && err.contains("unknown variable 'nope'"),
+        "{err}"
+    );
+    assert!(!dir.exists(), "nothing should be written");
+
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("README.md"), "mine\n").unwrap();
+    let mut args = serde_json::json!({"template": "python-package", "dir": dir});
+    let err = mcp_tool(home.path(), "scaffold_project", args.clone()).unwrap_err();
+    assert!(err.contains("README.md"), "{err}");
+    assert!(!dir.join("pyproject.toml").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("README.md")).unwrap(),
+        "mine\n"
+    );
+
+    args["overwrite"] = true.into();
+    mcp_tool(home.path(), "scaffold_project", args).unwrap();
+    assert!(dir.join("pyproject.toml").exists());
+}
+
+#[test]
+fn mcp_team_template_can_be_created_previewed_and_updated() {
+    let home = tempfile::tempdir().unwrap();
+    let origin = home.path().join("origin");
+    let project = home.path().join("proj");
+    std::fs::create_dir_all(&origin).unwrap();
+    std::fs::create_dir_all(home.path().join("config/espal")).unwrap();
+    git(&origin, &["init", "-q", "-b", "main"]);
+    write_remote_template(
+        &origin,
+        "0.1.0",
+        &[("config.yml", "a: 1\nb: 1\n"), ("shared.txt", "one\n")],
+    );
+    commit_all(&origin, "v0.1.0");
+    std::fs::write(
+        home.path().join("config/espal/config.toml"),
+        format!(
+            "[templates]\nremotes = [{{ name = \"team\", url = \"{}\" }}]\n",
+            origin.display()
+        ),
+    )
+    .unwrap();
+
+    let list = mcp_tool(home.path(), "list_templates", serde_json::json!({})).unwrap();
+    assert!(list.contains("**demo**: demo (from team)"), "{list}");
+    assert!(list.contains("**dabs-package**"), "{list}");
+
+    mcp_tool(
+        home.path(),
+        "scaffold_project",
+        serde_json::json!({"template": "demo", "dir": project}),
+    )
+    .unwrap();
+    git(&project, &["init", "-q", "-b", "main"]);
+    commit_all(&project, "start");
+
+    let args = serde_json::json!({"dir": project});
+    let text = mcp_tool(home.path(), "preview_update", args.clone()).unwrap();
+    assert!(text.contains("Already up to date"), "{text}");
+
+    // The team changes both files; the project has its own edit to one of them.
+    write_remote_template(
+        &origin,
+        "0.2.0",
+        &[("config.yml", "a: 1\nb: 2\n"), ("shared.txt", "team\n")],
+    );
+    commit_all(&origin, "v0.2.0");
+    std::fs::write(project.join("shared.txt"), "mine\n").unwrap();
+
+    let text = mcp_tool(home.path(), "preview_update", args.clone()).unwrap();
+    assert!(text.contains("+b: 2"), "{text}");
+    assert!(text.contains("Conflicts:\n  shared.txt"), "{text}");
+    assert!(text.contains("uncommitted changes"), "{text}");
+
+    let err = mcp_tool(home.path(), "apply_update", args.clone()).unwrap_err();
+    assert!(err.contains("uncommitted changes"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "a: 1\nb: 1\n",
+        "neither a preview nor a refused update may write"
+    );
+
+    commit_all(&project, "mine");
+    let text = mcp_tool(home.path(), "apply_update", args.clone()).unwrap();
+    assert!(text.contains("Resolve the conflicts"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("config.yml")).unwrap(),
+        "a: 1\nb: 2\n"
+    );
+    let shared = std::fs::read_to_string(project.join("shared.txt")).unwrap();
+    assert!(shared.contains("<<<<<<<") && shared.contains("mine") && shared.contains("team"));
+
+    let text = mcp_tool(home.path(), "get_project", args).unwrap();
+    assert!(text.contains("Template: demo"), "{text}");
+}
+
+#[test]
+fn mcp_reports_template_hooks_without_running_them() {
+    let (home, project, templates) = init_demo_project(&[("a.txt", "one\n")]);
+    let manifest = templates.join("demo/template.toml");
+    let mut toml = std::fs::read_to_string(&manifest).unwrap();
+    toml.push_str("\n[hooks]\npost_update = \"touch ran-hook\"\n");
+    std::fs::write(&manifest, toml).unwrap();
+    std::fs::write(templates.join("demo/files/a.txt"), "two\n").unwrap();
+
+    let text = mcp_tool(
+        home.path(),
+        "apply_update",
+        serde_json::json!({"dir": project}),
+    )
+    .unwrap();
+    assert!(text.contains("`touch ran-hook`"), "{text}");
+    assert!(text.contains("isn't in git"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("a.txt")).unwrap(),
+        "two\n"
+    );
+    assert!(!project.join("ran-hook").exists());
+}
+
+#[test]
+fn mcp_add_trait_previews_then_adds() {
+    let home = tempfile::tempdir().unwrap();
+    let project = home.path().join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("espal.toml"),
+        "# our project\n[project]\nname = \"proj\"\n",
+    )
+    .unwrap();
+
+    let list = mcp_tool(home.path(), "list_traits", serde_json::json!({})).unwrap();
+    assert!(
+        list.contains("**docker**") && list.contains("base_image"),
+        "{list}"
+    );
+
+    let mut args = serde_json::json!({
+        "dir": project, "trait": "docker", "preview": true,
+        "variables": {"base_image": "python:3.13-slim"}
+    });
+    let text = mcp_tool(home.path(), "add_trait", args.clone()).unwrap();
+    assert!(text.contains("\n  Dockerfile"), "{text}");
+    assert!(!text.contains(".j2"), "{text}");
+    assert!(!project.join("Dockerfile").exists());
+
+    args["preview"] = false.into();
+    mcp_tool(home.path(), "add_trait", args.clone()).unwrap();
+    let dockerfile = std::fs::read_to_string(project.join("Dockerfile")).unwrap();
+    assert!(dockerfile.contains("python:3.13-slim"), "{dockerfile}");
+    let config = std::fs::read_to_string(project.join("espal.toml")).unwrap();
+    assert!(config.starts_with("# our project\n"), "{config}");
+
+    let text = mcp_tool(
+        home.path(),
+        "get_project",
+        serde_json::json!({"dir": project}),
+    )
+    .unwrap();
+    assert!(text.contains("Features added: docker"), "{text}");
+    assert!(text.contains("docker build"), "{text}");
+
+    let err = mcp_tool(home.path(), "add_trait", args).unwrap_err();
+    assert!(err.contains("already"), "{err}");
+}
+
+#[test]
+fn add_dry_run_shows_the_files_that_will_be_written() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("espal.toml"), "[project]\nname = \"p\"\n").unwrap();
+    let out = espal()
+        .args(["add", "docker", "--dry-run", "--dir"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success());
+    assert!(
+        text.contains("Dockerfile") && !text.contains(".j2"),
+        "{text}"
+    );
+    assert!(!dir.path().join("Dockerfile").exists());
 }
 
 // --- mcp install integration tests ---
@@ -1432,7 +1754,7 @@ fn mcp_scaffold_agent_runtime_durable_uses_agent_dbos() {
     let base = tempfile::tempdir().unwrap();
     let project_dir = base.path().join("mcp_durable");
     let req = format!(
-        r#"{{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"openai","runtime":"durable","dir":"{}","variables":{{"project_name":"mcp_durable"}}}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"openai","runtime":"durable","dir":"{}","variables":{{"project_name":"mcp_durable","description":"test"}}}}}}}}"#,
         project_dir.display()
     );
     let responses = mcp_call(&format!("{req}\n"));
@@ -1594,7 +1916,7 @@ fn mcp_scaffold_agent_passes_decision_backend_through() {
     let base = tempfile::tempdir().unwrap();
     let project_dir = base.path().join("dbosdecide");
     let req = format!(
-        r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","runtime":"durable","dir":"{}","variables":{{"project_name":"dbosdecide","decision_backend":"jev","ai_tools":"generic"}}}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"anthropic","runtime":"durable","dir":"{}","variables":{{"project_name":"dbosdecide","description":"test","decision_backend":"jev","ai_tools":"generic"}}}}}}}}"#,
         project_dir.display()
     );
     let responses = mcp_call(&format!("{req}\n"));
@@ -1660,7 +1982,7 @@ fn mcp_scaffold_agent_supports_pydantic_ai() {
     for (runtime, name) in [("standard", "pydstd"), ("durable", "pyddur")] {
         let project_dir = base.path().join(name);
         let req = format!(
-            r#"{{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"pydantic-ai","runtime":"{runtime}","dir":"{}","variables":{{"project_name":"{name}","ai_tools":"generic"}}}}}}}}"#,
+            r#"{{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{{"name":"scaffold_agent","arguments":{{"sdk":"pydantic-ai","runtime":"{runtime}","dir":"{}","variables":{{"project_name":"{name}","description":"test","ai_tools":"generic"}}}}}}}}"#,
             project_dir.display()
         );
         let responses = mcp_call(&format!("{req}\n"));

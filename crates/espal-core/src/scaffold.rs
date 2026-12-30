@@ -81,6 +81,9 @@ fn render_entries(
         });
     }
 
+    // Template files are held in a map; sort so that output and
+    // `.context-map.json` list them in the same order every time.
+    entries.sort_by(|a, b| a.dest.cmp(&b.dest));
     Ok(entries)
 }
 

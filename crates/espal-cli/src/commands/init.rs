@@ -7,21 +7,18 @@ use clap::Args;
 use console::style;
 use dialoguer::Confirm;
 
-use espal_core::config::{
-    RemoteSource, git_head_sha, load_answers, load_espal_config, load_preset, load_standards,
-    remote_cache_dir, resolve_remote, save_answers,
-};
-use espal_core::context_map::write_context_map;
+use espal_core::config::{load_answers, load_preset, load_standards, save_answers};
 use espal_core::skills::InstallTarget;
-use espal_core::template::TemplateSource;
-use espal_core::template::registry::{list_templates, load_template, template_presets};
-use espal_core::template::variables::VariableType;
-use espal_core::update::{SourceKind, SourceRef, record_project_state};
-use espal_core::{EspalError, Template, scaffold};
-
-use crate::commands::prompting::{
-    evaluate_when, prompt_variable, skipped_default, toml_val_to_minijinja, toml_value_to_string,
+use espal_core::template::answers::{
+    evaluate_when, prefill_to_value, skipped_default, slugify_project_name, toml_val_to_minijinja,
+    toml_value_to_string,
 };
+use espal_core::template::load_catalog;
+use espal_core::template::registry::template_presets;
+use espal_core::template::variables::VariableType;
+use espal_core::{EspalError, create_project};
+
+use crate::commands::prompting::prompt_variable;
 use crate::commands::skills::install_template_skills;
 use crate::output;
 
@@ -72,7 +69,10 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
         .unwrap_or_else(|_| PathBuf::from(&args.dir).to_path_buf());
 
     // Collect templates from all sources.
-    let registry = collect_templates(None)?;
+    let catalog = load_catalog(true)?;
+    for warning in &catalog.warnings {
+        output::print_warning(warning);
+    }
 
     println!(
         "\n{} — scaffolding with template {}\n",
@@ -80,14 +80,7 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
         style(&args.template).cyan()
     );
 
-    let entry = registry.get(&args.template).ok_or_else(|| {
-        let available: Vec<_> = registry.keys().map(|s| s.as_str()).collect();
-        EspalError::Config(espal_core::error::ConfigError::Invalid(format!(
-            "template '{}' not found. Available: {}",
-            args.template,
-            available.join(", ")
-        )))
-    })?;
+    let entry = catalog.get(&args.template)?;
 
     // Load preset profile (lower-priority pre-fills).
     let preset = if let Some(ref profile) = args.preset {
@@ -113,12 +106,8 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
         HashMap::new()
     };
 
-    // Capture provenance before the registry borrow ends (needed later to
-    // record `.espal/manifest.toml`).
-    let origin = entry.origin.clone();
-
     // Load the template.
-    let template = load_template(&entry.source, &args.template)?;
+    let template = entry.load()?;
 
     // Determine default project name from target directory. Slugify to satisfy
     // the common `^[a-z][a-z0-9_]*$` rule: lowercase, hyphens/dots → underscores,
@@ -173,65 +162,25 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
         variables.insert(spec.name.clone(), val);
     }
 
-    let result = scaffold(&template, &target, &variables)?;
+    let created = create_project(
+        &template,
+        &entry.source_ref(),
+        &target,
+        &variables,
+        env!("CARGO_PKG_VERSION"),
+    )?;
+    let result = created.scaffold;
 
     output::print_files_created(&result.files_created);
-
-    // Write .context-map.json for AI agent consumption (best-effort; non-fatal).
-    if let Err(e) = write_context_map(&result, &template, &target, &variables) {
-        output::print_warning(&format!("could not write .context-map.json: {e}"));
+    for warning in &created.warnings {
+        output::print_warning(warning);
     }
-
-    // Write espal.toml so subsequent commands (espal add, espal skills sync, etc.) work.
-    let espal_toml_path = espal_core::project_config_path(&target);
-    if !espal_toml_path.exists() {
-        let project_name = variables
-            .get("project_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&args.template)
-            .to_string();
-
-        let mut espal_toml = format!(
-            "[project]\nname = \"{project_name}\"\ntemplate = \"{}\"\n",
-            args.template
-        );
-
-        if !template.suggested_skills.is_empty() {
-            let packs = template
-                .suggested_skills
-                .iter()
-                .map(|s| format!("\"{s}\""))
-                .collect::<Vec<_>>()
-                .join(", ");
-            espal_toml.push_str(&format!("\n[skills]\npacks = [{packs}]\n"));
-        }
-
-        std::fs::write(&espal_toml_path, espal_toml).map_err(|source| EspalError::Io {
-            path: espal_toml_path.clone(),
-            source,
-        })?;
-
+    if created.config_written {
         println!(
             "  {} Wrote {}\n",
             console::style("created:").green(),
             console::style("espal.toml").cyan()
         );
-    }
-
-    // Record `.espal/` state (manifest + history + baseline) so this
-    // project can later be re-synced with `espal update`. Non-fatal: a scaffold
-    // that succeeded shouldn't be lost because state-recording hit an error.
-    {
-        let source = resolve_source_state(&origin, &template);
-        if let Err(e) = record_project_state(
-            &target,
-            &template,
-            &source,
-            env!("CARGO_PKG_VERSION"),
-            &variables,
-        ) {
-            output::print_warning(&format!("could not write .espal/ update state: {e}"));
-        }
     }
 
     // If the template suggests skill packs, install them now via the library
@@ -244,8 +193,12 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
             console::style("skills:").cyan().bold(),
             console::style(template.suggested_skills.join(", ")).cyan()
         );
-        match install_template_skills(&target, &template.suggested_skills, &targets, true) {
-            Ok(n) => {
+        match install_template_skills(&target, &template.suggested_skills, &targets) {
+            Ok(installed) => {
+                let n = installed.files;
+                for warning in &installed.warnings {
+                    output::print_warning(warning);
+                }
                 let target_names: Vec<&str> = targets.iter().map(|t| t.as_str()).collect();
                 println!(
                     "  {} {} skill files installed for: {}\n",
@@ -320,7 +273,7 @@ pub fn run(args: InitArgs) -> Result<(), EspalError> {
 
 /// Render `on_success.run` and `on_success.message` through Jinja against the
 /// resolved variable map. Rendering failures fall back to the raw string.
-fn render_on_success(
+pub fn render_on_success(
     spec: &espal_core::OnSuccessSpec,
     vars: &HashMap<String, minijinja::Value>,
 ) -> espal_core::OnSuccessSpec {
@@ -410,170 +363,12 @@ fn run_on_success(
     Ok(())
 }
 
-/// Registry entry for a discovered template.
-struct TemplateEntry {
-    source: TemplateSource,
-    /// Where the template really came from — kept alongside `source` because
-    /// remotes are resolved to cache directories, which would otherwise lose
-    /// the URL needed for `.espal/manifest.toml`.
-    origin: TemplateOrigin,
-    #[allow(dead_code)]
-    description: String,
-}
-
-/// Provenance of a discovered template.
-#[derive(Clone)]
-enum TemplateOrigin {
-    Embedded,
-    LocalDir(PathBuf),
-    Remote(RemoteSource),
-}
-
-/// Resolve the manifest source fields for a template from its provenance.
-///
-/// - Embedded / local directory: `ref` is the template version.
-/// - Remote: `ref` is the resolved commit SHA read from the cache clone, so
-///   `espal update` can later render the exact same revision. Falls back to the
-///   template version if the SHA can't be read (e.g. cache is not a git repo).
-fn resolve_source_state(origin: &TemplateOrigin, template: &Template) -> SourceRef {
-    let version = template.meta.version.clone();
-    match origin {
-        TemplateOrigin::Embedded => SourceRef {
-            kind: SourceKind::Embedded,
-            location: None,
-            remote_name: None,
-            git_ref: version,
-        },
-        TemplateOrigin::LocalDir(path) => SourceRef {
-            kind: SourceKind::Directory,
-            location: Some(path.to_string_lossy().to_string()),
-            remote_name: None,
-            git_ref: version,
-        },
-        TemplateOrigin::Remote(remote) => {
-            let cache = remote_cache_dir().join(&remote.name);
-            let git_ref = git_head_sha(&cache).unwrap_or(version);
-            SourceRef {
-                kind: SourceKind::Remote,
-                location: Some(remote.url.clone()),
-                remote_name: Some(remote.name.clone()),
-                git_ref,
-            }
-        }
-    }
-}
-
-/// Collect all available templates from embedded + config + extra_dir.
-fn collect_templates(
-    extra_dir: Option<&Path>,
-) -> Result<HashMap<String, TemplateEntry>, EspalError> {
-    let mut registry = HashMap::new();
-
-    // 1. Embedded templates (lowest priority).
-    for meta in list_templates(&TemplateSource::Embedded)? {
-        registry.insert(
-            meta.name.clone(),
-            TemplateEntry {
-                source: TemplateSource::Embedded,
-                origin: TemplateOrigin::Embedded,
-                description: meta.description,
-            },
-        );
-    }
-
-    // 2. Config-based sources.
-    let config = load_espal_config();
-    let mut dirs_to_scan: Vec<(TemplateSource, TemplateOrigin)> = Vec::new();
-
-    if let Some(dir) = &config.templates_dir {
-        dirs_to_scan.push((
-            TemplateSource::Directory(dir.clone()),
-            TemplateOrigin::LocalDir(dir.clone()),
-        ));
-    }
-
-    for remote in &config.remotes {
-        match resolve_remote(remote, true) {
-            Ok(local) => {
-                dirs_to_scan.push((
-                    TemplateSource::Directory(local),
-                    TemplateOrigin::Remote(remote.clone()),
-                ));
-            }
-            Err(e) => {
-                output::print_warning(&format!("could not resolve remote '{}': {e}", remote.name));
-            }
-        }
-    }
-
-    // 3. Extra dir (from extension).
-    if let Some(dir) = extra_dir {
-        dirs_to_scan.push((
-            TemplateSource::Directory(dir.to_path_buf()),
-            TemplateOrigin::LocalDir(dir.to_path_buf()),
-        ));
-    }
-
-    for (source, origin) in &dirs_to_scan {
-        if let Ok(metas) = list_templates(source) {
-            for meta in metas {
-                registry.insert(
-                    meta.name.clone(),
-                    TemplateEntry {
-                        source: source.clone(),
-                        origin: origin.clone(),
-                        description: meta.description,
-                    },
-                );
-            }
-        }
-    }
-
-    Ok(registry)
-}
-
-/// Coerce a pre-fill string (from a preset or standards file) into a typed
-/// minijinja value according to the variable's declared type.
-///
-/// Preset and standards values always arrive as strings. Without this coercion a
-/// `bool` pre-filled as `"false"` becomes a non-empty — and therefore *truthy* —
-/// minijinja string, silently enabling the `[[files]]` conditions and `{% if %}`
-/// blocks that gate on it. Bools are parsed with the same empty-or-`"true"`
-/// convention used for defaults; choice/multi/string values stay strings, which
-/// is how the rest of the prompt loop represents them.
-fn prefill_to_value(var_type: &VariableType, raw: &str) -> minijinja::Value {
-    match var_type {
-        VariableType::Bool => minijinja::Value::from(raw.is_empty() || raw == "true"),
-        _ => minijinja::Value::from(raw.to_string()),
-    }
-}
-
-/// Normalize a directory basename into a Python-identifier-compatible slug.
-///
-/// Agent templates validate `project_name` against `^[a-z][a-z0-9_]*$` because
-/// it's used as a Python module path. Without this, `espal init --dir my-agent`
-/// would silently produce `src/my-agent/` — a `SyntaxError` at import time.
-fn slugify_project_name(name: &str) -> String {
-    let lowered: String = name
-        .chars()
-        .map(|c| match c {
-            'A'..='Z' => c.to_ascii_lowercase(),
-            'a'..='z' | '0'..='9' | '_' => c,
-            '-' | '.' | ' ' => '_',
-            _ => '_',
-        })
-        .collect();
-
-    match lowered.chars().next() {
-        Some(c) if c.is_ascii_alphabetic() => lowered,
-        _ => format!("p_{lowered}"),
-    }
-}
-
 /// Resolve the install-targets list from a scaffolded project's variables.
 /// Honors the `ai_tools` variable if present (CSV string or single token);
 /// falls back to all four targets otherwise.
-fn resolve_install_targets(variables: &HashMap<String, minijinja::Value>) -> Vec<InstallTarget> {
+pub fn resolve_install_targets(
+    variables: &HashMap<String, minijinja::Value>,
+) -> Vec<InstallTarget> {
     let raw = variables
         .get("ai_tools")
         .and_then(|v| v.as_str())
@@ -603,44 +398,5 @@ fn io_error(e: impl std::fmt::Display) -> EspalError {
     EspalError::Io {
         path: PathBuf::from("<stdin>"),
         source: std::io::Error::other(e.to_string()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prefill_bool_false_is_not_truthy() {
-        // Regression: a preset/standards bool set to "false" must gate OFF, not on.
-        assert!(!prefill_to_value(&VariableType::Bool, "false").is_true());
-    }
-
-    #[test]
-    fn prefill_bool_true_is_truthy() {
-        assert!(prefill_to_value(&VariableType::Bool, "true").is_true());
-    }
-
-    #[test]
-    fn prefill_bool_empty_defaults_to_true() {
-        // Matches the empty-or-"true" convention used elsewhere for bool defaults.
-        assert!(prefill_to_value(&VariableType::Bool, "").is_true());
-    }
-
-    #[test]
-    fn prefill_bool_arbitrary_string_is_not_truthy() {
-        assert!(!prefill_to_value(&VariableType::Bool, "nope").is_true());
-    }
-
-    #[test]
-    fn prefill_choice_stays_string() {
-        let v = prefill_to_value(&VariableType::Choice, "workspace");
-        assert_eq!(v.as_str(), Some("workspace"));
-    }
-
-    #[test]
-    fn prefill_string_stays_string() {
-        let v = prefill_to_value(&VariableType::String, "eng_eus2");
-        assert_eq!(v.as_str(), Some("eng_eus2"));
     }
 }

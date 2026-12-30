@@ -61,7 +61,8 @@ espal/
 │           └── commands/          # one module per subcommand
 │               ├── init.rs
 │               ├── agent.rs
-│               └── mcp.rs
+│               ├── mcp.rs           # `mcp install`
+│               └── mcp_server.rs    # `mcp serve` tools, thin wrappers over core
 │
 └── templates/                     # built-in templates (embedded at compile time)
     ├── default/

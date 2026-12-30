@@ -18,7 +18,9 @@ pub mod report;
 
 pub use baseline::{OldBaseline, ResolvedTemplate, load_old_baseline, resolve_new_template};
 pub use merge::{FileAction, FileChange, merge_trees};
-pub use plan::{UpdatePlan, apply_update, plan_update, save_recovered_baseline};
+pub use plan::{
+    UpdatePlan, apply_update, plan_update, save_recovered_baseline, uncommitted_changes,
+};
 pub use report::UpdateReport;
 
 pub use manifest::{

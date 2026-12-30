@@ -17,12 +17,30 @@ projects, listing templates, and creating agents without leaving the chat interf
 
 ## Available tools
 
-| Tool | Description |
+| Tool | What it does |
 |---|---|
-| `list_templates` | Returns all built-in templates with names and descriptions |
-| `get_template_variables` | Returns variable specs for a named template |
-| `scaffold_project` | Scaffolds a project from a template into a directory |
-| `scaffold_agent` | Scaffolds a batteries-included AI agent project (`sdk` = `anthropic`, `openai`, or `baml`); also installs the `default` + `agent-dev` skill packs |
+| `list_templates` | Lists your team's templates and the built-in ones |
+| `get_template_variables` | Shows a template's variables, choices and defaults |
+| `scaffold_project` | Creates a project from a template |
+| `scaffold_agent` | Creates an AI agent project (`sdk` = `anthropic`, `openai`, `baml` or `pydantic-ai`) with skills for coding agents |
+| `get_project` | Describes a project: its template, added features, and tasks |
+| `preview_update` | Shows what template changes would do to a project, with diffs |
+| `apply_update` | Brings template changes in, keeping local edits |
+| `list_traits` | Lists features you can add, such as CI, Docker and scheduled updates |
+| `add_trait` | Adds one to a project, or previews it |
+
+A project your agent creates is the same as one from `espal init`. It uses the same
+[team templates](../extending.md) and saved standards.
+
+## What it won't do on its own
+
+- **Run your project's commands.** Tasks and template hooks are shown to the agent as text. To
+  run one it has to use its own shell, so you see the real command before it runs.
+- **Replace files.** Creating a project over existing files fails unless `overwrite` is set.
+- **Update over uncommitted work.** `apply_update` fails unless `allow_uncommitted` is set, so
+  you can always undo an update with git.
+- **Guess.** Values that don't fit are refused, and the agent is told which defaults were used so
+  it can tell you.
 
 ## Installation
 
@@ -245,7 +263,15 @@ Scaffold a new dabs-package project called my_pipeline in ~/projects/my_pipeline
 Scaffold an anthropic agent called triage_bot in ~/projects/triage_bot
 ```
 
-The assistant will call the appropriate tool and report the created files.
+**Bring in template changes:**
+```
+Are there template updates for this project? Show me before you change anything.
+```
+
+**Add a feature:**
+```
+Add GitHub Actions CI to this project
+```
 
 ## See also
 
