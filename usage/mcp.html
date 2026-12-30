@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b12d4faf.js";
+            window.path_to_searchindex_js = "../searchindex-ff9f9500.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-32968ece.js"></script>
+        <script src="../toc-777496b1.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -213,9 +213,11 @@ projects, listing templates, and creating agents without leaving the chat interf
 <pre><code class="language-bash">cargo install --path crates/espal-cli
 </code></pre>
 <p>See <a href="../installation.html">Installation</a> for full details.</p>
-<h2 id="quick-setup-espal-mcp-install"><a class="header" href="#quick-setup-espal-mcp-install">Quick setup: <code>espal mcp install</code></a></h2>
-<p>The fastest way to wire Espalier into your editors is to let Espalier write the config for
-you. It merges a <code>espal</code> entry into each client’s config file <strong>without disturbing
+<h2 id="quick-setup"><a class="header" href="#quick-setup">Quick setup</a></h2>
+<p>For Claude Code, Copilot, Cursor or Codex, use <a href="setup.html"><code>espal setup</code></a>. It also installs
+the Espalier skill.</p>
+<h3 id="only-the-server-espal-mcp-install"><a class="header" href="#only-the-server-espal-mcp-install">Only the server: <code>espal mcp install</code></a></h3>
+<p>This covers more clients but adds only the MCP server. It merges a <code>espal</code> entry into each client’s config file <strong>without disturbing
 any servers you already have</strong>.</p>
 <pre><code class="language-bash"># Interactive picker over all supported clients
 espal mcp install
