@@ -106,7 +106,8 @@ jobs:
           name: changelog
           path: CHANGELOG_RELEASE.md
 
-  # Linux builds are required: the release is created once they pass.
+  # Every binary is built on Linux, macOS included, so a release never waits for a
+  # macOS runner. The release is created once all four pass.
   build-binaries:
     name: Build binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -122,6 +123,14 @@ jobs:
             target: aarch64-unknown-linux-musl
             artifact: espal-linux-aarch64
             build_cmd: cross
+          - os: ubuntu-latest
+            target: x86_64-apple-darwin
+            artifact: espal-macos-x86_64
+            build_cmd: zigbuild
+          - os: ubuntu-latest
+            target: aarch64-apple-darwin
+            artifact: espal-macos-aarch64
+            build_cmd: zigbuild
     steps:
       - uses: actions/checkout@v4
 
@@ -135,6 +144,13 @@ jobs:
         if: matrix.build_cmd == 'cross'
         run: cargo install cross --locked
 
+      - name: Install Zig (macOS linker)
+        if: matrix.build_cmd == 'zigbuild'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.17.1 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -144,8 +160,13 @@ jobs:
             target
           key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Build release binary
-        run: ${{ matrix.build_cmd }} build --release --target ${{ matrix.target }} -p espal-cli
+      - name: Build Linux binary
+        if: matrix.build_cmd == 'cross'
+        run: cross build --release --target ${{ matrix.target }} -p espal-cli
+
+      - name: Build macOS binary
+        if: matrix.build_cmd == 'zigbuild'
+        run: scripts/build-macos.sh ${{ matrix.target }}
 
       - name: Rename binary
         run: cp target/${{ matrix.target }}/release/espal ${{ matrix.artifact }}
@@ -181,47 +202,3 @@ jobs:
           # Publish as a draft: binaries + notes are built automatically, but a
           # human reviews and clicks "Publish" before the release goes public.
           draft: true
-
-  # macOS builds are optional. GitHub's macOS runners can be unavailable, so these
-  # run after the draft exists and attach their own binary. If one fails, re-run
-  # just that job; it works before or after the release is published.
-  macos-binaries:
-    name: Add macOS binary (${{ matrix.target }})
-    runs-on: macos-latest
-    needs: [prepare, release]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-apple-darwin
-            artifact: espal-macos-x86_64
-          - target: aarch64-apple-darwin
-            artifact: espal-macos-aarch64
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }} -p espal-cli
-
-      - name: Attach binary to the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          cp target/${{ matrix.target }}/release/espal ${{ matrix.artifact }}
-          gh release upload "$TAG" ${{ matrix.artifact }} --clobber
