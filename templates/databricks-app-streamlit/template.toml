@@ -1,7 +1,7 @@
 [template]
 name = "databricks-app-streamlit"
 description = "Databricks Apps + Streamlit — hosted web app with Unity Catalog and SDK access"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -32,3 +32,12 @@ prompt = "Include Databricks OAuth authentication?"
 type = "bool"
 default = true
 required = false
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false

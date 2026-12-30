@@ -1,0 +1,50 @@
+# {{ project_name }}
+
+An AI/BI (Lakeview) dashboard, deployed as a Declarative Automation Bundle (formerly Databricks Asset Bundle).
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Check the bundle | `espal run validate` |
+| Deploy to dev | `espal run deploy` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/{{ project_name }}/dashboard.lvdash.json`: the dashboard.
+- `resources/{{ project_name }}_dashboard.yml`: its name, warehouse and folder.
+{%- if include_notebook %}
+- `notebooks/`: for exploring. Production code belongs in `src/`.
+{%- endif %}
+- `databricks.yml`: the targets.
+- `tests/`: check that the dashboard file is valid.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- Layout is easier to change in the Databricks editor. To bring those changes back here, run
+  `databricks bundle generate dashboard --resource {{ project_name }}_dashboard --force`. It replaces the file,
+  so commit first.
+{%- if not warehouse_id %}
+- Commands that use the bundle need a SQL warehouse. Ask the user which one, then give
+  `warehouse_id` a `default` in `databricks.yml`.
+{%- endif %}
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+
+## Espalier
+
+This project was created from the `dabs-dashboard` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

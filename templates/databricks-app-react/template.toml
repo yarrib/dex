@@ -1,7 +1,7 @@
 [template]
 name = "databricks-app-react"
 description = "Databricks Apps + Next.js — hosted web app with TypeScript, App Router, and Databricks SDK"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -17,3 +17,12 @@ prompt = "App title (shown in browser tab and heading)"
 type = "string"
 default = ""
 required = false
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false

@@ -31,6 +31,12 @@ Files that aren't part of the template are never touched, so unrelated local
 work never conflicts. `espal update` exits `0` even when there are conflicts —
 they're a normal, expected outcome.
 
+Two kinds of new file never conflict with one you already have:
+
+- **`espal.toml`**: settings and tasks you don't have are added. Yours stay as they are.
+- **Files the template marks `overwrite = false`**, such as `AGENTS.md`: yours is kept, and the
+  update tells you.
+
 ## Options
 
 | Option | Default | Description |

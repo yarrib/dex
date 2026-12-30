@@ -1,0 +1,61 @@
+# {{ project_name }}
+
+A chat agent served from a Databricks model serving endpoint. It is plain Python wrapped in an MLflow model, deployed as a Declarative Automation Bundle (formerly Databricks Asset Bundle).
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Check the bundle | `espal run validate` |
+| Deploy to dev | `espal run deploy` |
+| Register and evaluate the agent in dev | `espal run run` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/{{ project_name }}/agent.py`: the agent. `SYSTEM_PROMPT` still needs writing.
+- `src/{{ project_name }}/tools/`: tools the agent can use.
+- `notebooks/deploy_agent.py`: registers the agent in Unity Catalog.
+- `notebooks/evaluate_agent.py`: evaluates the registered version.
+- `resources/{{ project_name }}_deploy_job.yml`: runs those two notebooks.
+- `resources/{{ project_name }}_serving.yml`: the serving endpoint.
+- `databricks.yml`: the targets, with a catalog and schema for each.
+- `tests/`: call the agent with a fake client, so they need no workspace.
+
+## First deploy
+
+The serving endpoint needs version 1 of the model to exist already. So the first time in each target:
+
+1. Comment out the endpoint and deploy.
+2. Run the job so it registers the agent.
+3. Put the endpoint back and deploy again.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- After changing the prompt or a tool, run the evaluation before and after, and compare.
+- Create clients in `load_context`, not when the module is imported.
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+- Use the bundle variables `catalog` and `schema`. Don't hard-code either: they differ per
+  target, in `databricks.yml`.
+- Keep tokens and passwords out of the repo. Use a Databricks secret scope.
+{%- if not use_serverless %}
+- The compute uses an AWS machine type. On Azure, change `node_type_id` to `Standard_DS3_v2`.
+{%- endif %}
+
+## Espalier
+
+This project was created from the `dabs-aiagent` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

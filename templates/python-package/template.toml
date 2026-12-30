@@ -1,7 +1,7 @@
 [template]
 name = "python-package"
 description = "Pure Python package with src layout, hatchling, uv, and ruff"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -29,3 +29,16 @@ default = ""
 [on_success]
 run = "uv sync"
 message = "Run `espal run test` to verify your setup."
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false
+
+[[files]]
+src = "espal.toml.j2"
+overwrite = false

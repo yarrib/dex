@@ -1,0 +1,37 @@
+# {{ project_name }}
+
+A Python package using a `src` layout, uv and ruff.
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Build the wheel | `espal run build` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/{{ project_name }}/`: the package.
+- `tests/`: the tests.
+- `pyproject.toml`: dependencies, ruff and pytest settings.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- Import the package as `{{ project_name }}`, never `src.{{ project_name }}`.
+
+## Espalier
+
+This project was created from the `python-package` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

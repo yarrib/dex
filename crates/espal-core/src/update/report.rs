@@ -51,6 +51,11 @@ impl UpdateReport {
                     ));
                     report.conflicts.push(path);
                 }
+                FileAction::KeptLocal => {
+                    report.notices.push(format!(
+                        "{shown}: template added this file but you already have one — kept yours"
+                    ));
+                }
                 FileAction::Deleted => report.deleted.push(path),
                 FileAction::DeleteConflict => {
                     report.notices.push(format!(

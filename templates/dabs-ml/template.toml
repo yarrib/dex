@@ -1,7 +1,7 @@
 [template]
 name = "dabs-ml"
 description = "[Deprecated — use dabs-platform --preset mlops] Databricks Asset Bundle ML project with MLflow training, model registry, and optional serving"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -47,3 +47,16 @@ condition = "include_notebook"
 [[files]]
 src = "serving/"
 condition = "include_serving"
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false
+
+[[files]]
+src = "espal.toml.j2"
+overwrite = false

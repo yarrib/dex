@@ -1,6 +1,6 @@
 //! Scaffolding: render a template into a target directory.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -97,6 +97,19 @@ pub fn render_tree(
         .map(|e| (e.dest, e.content))
         .collect();
     Ok(RenderedTree { files })
+}
+
+/// Rendered paths that must not replace a file the project already has
+/// (`overwrite = false` in the template's `[[files]]` rules).
+pub(crate) fn keep_existing_paths(
+    template: &Template,
+    variables: &HashMap<String, minijinja::Value>,
+) -> Result<BTreeSet<PathBuf>, EspalError> {
+    Ok(render_entries(template, variables)?
+        .into_iter()
+        .filter(|e| !get_overwrite_flag(&e.source, &template.file_rules))
+        .map(|e| e.dest)
+        .collect())
 }
 
 /// Scaffold a project from a template into a target directory.

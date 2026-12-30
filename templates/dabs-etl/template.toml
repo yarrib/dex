@@ -1,7 +1,7 @@
 [template]
 name = "dabs-etl"
 description = "[Deprecated — use dabs-platform --preset data_eng] Databricks Asset Bundle ETL project with DLT pipeline and Autoloader"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -43,3 +43,16 @@ required = false
 [[files]]
 src = "notebooks/"
 condition = "include_notebook"
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false
+
+[[files]]
+src = "espal.toml.j2"
+overwrite = false

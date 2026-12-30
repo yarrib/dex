@@ -1,0 +1,67 @@
+# {{ project_name }}
+
+Trains a model with MLflow and registers it in Unity Catalog. Deployed as a Declarative Automation Bundle (formerly Databricks Asset Bundle).
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Check the bundle | `espal run validate` |
+| Deploy to dev | `espal run deploy` |
+| Run training in dev | `espal run run` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/{{ project_name }}/train.py`: the training code. Loading data, fitting and logging the model are still TODOs.
+- `resources/{{ project_name }}_training_job.yml`: the training job, its schedule and compute.
+{%- if include_serving %}
+- `serving/{{ project_name }}_serving.yml`: the serving endpoint.
+{%- endif %}
+{%- if include_notebook %}
+- `notebooks/`: for exploring. Production code belongs in `src/`.
+{%- endif %}
+- `databricks.yml`: the targets, with a catalog and schema for each.
+- `tests/`: use a mocked Spark session and MLflow, so they need no workspace.
+
+{%- if include_serving %}
+
+## First deploy
+
+The serving endpoint needs version 1 of the model to exist already. So the first time in each target:
+
+1. Comment out the endpoint and deploy.
+2. Run training so it registers a model.
+3. Put the endpoint back and deploy again.
+{%- endif %}
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- Log parameters, metrics and the model to MLflow in every training run.
+- Register the model as `<catalog>.<schema>.{{ project_name }}`.
+- The job calls the `train` entry point in `pyproject.toml`. If you rename it, change both.
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+- Use the bundle variables `catalog` and `schema`. Don't hard-code either: they differ per
+  target, in `databricks.yml`.
+- Keep tokens and passwords out of the repo. Use a Databricks secret scope.
+{%- if not use_serverless %}
+- The compute uses an AWS machine type. On Azure, change `node_type_id` to `Standard_DS3_v2`.
+{%- endif %}
+
+## Espalier
+
+This project was created from the `dabs-ml` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

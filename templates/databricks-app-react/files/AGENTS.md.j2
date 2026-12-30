@@ -1,0 +1,39 @@
+# {{ app_title if app_title else project_name }}
+
+A Next.js app in TypeScript, hosted on Databricks Apps.
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `espal run install` |
+| Run locally | `espal run dev` |
+| Check types | `npx tsc --noEmit` |
+| Build | `espal run build` |
+| Build and deploy to dev | `espal run deploy` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/app/`: pages, using the App Router. Start with `page.tsx`.
+- `databricks.yml`: the app and its targets.
+- `package.json`: dependencies and scripts.
+
+## Rules
+
+- Check types and build before saying a change is done. There are no tests yet.
+- The app must listen on port 8080, which the `start` script sets.
+- Call Databricks only from server code. Never send a token to the browser.
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+
+## Espalier
+
+This project was created from the `databricks-app-react` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

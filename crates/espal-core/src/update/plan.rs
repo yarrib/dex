@@ -4,12 +4,13 @@
 //! Split into plan → apply so the CLI can preview with `--dry-run` before
 //! anything touches disk (mirrors `plan_mcp_client` / `apply_mcp_plan`).
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use crate::compat::{align_renamed_config, project_path};
+use crate::config::add_missing_settings;
 use crate::error::EspalError;
-use crate::scaffold::{RenderedTree, render_tree};
+use crate::scaffold::{RenderedTree, keep_existing_paths, render_tree};
 use crate::update::baseline::{OldBaseline, ResolvedTemplate, load_old_baseline};
 use crate::update::manifest::{
     StateManifest, TemplateState, UpdateHooks, append_history, history_entry_today,
@@ -61,7 +62,13 @@ pub fn plan_update(
     // exactly the inputs a future LLM-assisted reconciliation would consume.
     let mut base = old.clone();
     align_renamed_config(&mut base.files, &new_tree.files);
-    let changes = merge_trees(&base, &new_tree, project_dir)?;
+    let mut changes = merge_trees(&base, &new_tree, project_dir)?;
+    let keep = keep_existing_paths(&resolved.template, variables)?;
+    for change in &mut changes {
+        if change.action == FileAction::AddConflict {
+            settle_added_file(project_dir, change, &new_tree, &keep)?;
+        }
+    }
     let report =
         UpdateReport::from_changes(&manifest.template.git_ref, &resolved.new_ref, &changes);
 
@@ -136,6 +143,45 @@ pub fn apply_update(
         ),
     )?;
 
+    Ok(())
+}
+
+/// Avoid conflict markers where a template adds a file the project already has
+/// and there is a safe answer.
+///
+/// - `espal.toml`: `espal init` writes a minimal one for templates without their
+///   own, so nearly every project has one. Settings it lacks are added.
+/// - Files marked `overwrite = false`: the project's own file is kept.
+fn settle_added_file(
+    project_dir: &Path,
+    change: &mut FileChange,
+    new_tree: &RenderedTree,
+    keep: &BTreeSet<PathBuf>,
+) -> Result<(), EspalError> {
+    if change.path == Path::new("espal.toml") {
+        let path = project_path(project_dir, &change.path);
+        let local = std::fs::read_to_string(&path).map_err(|source| EspalError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        if let Some(merged) = new_tree
+            .files
+            .get(&change.path)
+            .and_then(|theirs| add_missing_settings(&local, theirs))
+        {
+            change.action = FileAction::Merged;
+            change.content = Some(merged);
+            if change.content.as_deref() == Some(local.as_str()) {
+                change.action = FileAction::Unchanged;
+                change.content = None;
+            }
+            return Ok(());
+        }
+    }
+    if keep.contains(&change.path) {
+        change.action = FileAction::KeptLocal;
+        change.content = None;
+    }
     Ok(())
 }
 
