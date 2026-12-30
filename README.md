@@ -2,6 +2,11 @@
 
 **Projects that grow in the right direction.**
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/espalier-still.svg">
+  <img src="docs/images/espalier.svg" alt="An apple tree growing along a wire frame, its branches following the wires until they fill with leaves and fruit">
+</picture>
+
 An espalier (es-PAL-yer) is a tree trained along a frame. Espalier does that for
 data projects: a template sets the shape, `espal init` starts a project from it,
 and `espal update` keeps it in line as the template changes, without overwriting
