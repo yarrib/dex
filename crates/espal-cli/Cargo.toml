@@ -1,6 +1,6 @@
 [package]
 name = "espal-cli"
-version = "0.9.1"
+version = "0.10.0"
 description = "espal — extensible CLI for data project operations"
 edition.workspace = true
 license.workspace = true
