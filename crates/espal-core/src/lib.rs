@@ -12,6 +12,7 @@ pub mod context_map;
 pub mod error;
 pub mod mcp;
 pub mod scaffold;
+pub mod setup;
 pub mod skills;
 pub mod template;
 pub mod traits;
@@ -37,6 +38,7 @@ pub use context_map::{ContextMap, write_context_map};
 pub use error::{AgentEnvError, ContextError, EspalError, McpError, SkillError, UpdateError};
 pub use mcp::{McpClient, McpInstallPlan, apply_mcp_plan, build_client_config, plan_mcp_client};
 pub use scaffold::{RenderedTree, ScaffoldResult, render_tree, scaffold};
+pub use setup::{CodingAgent, SetupPlan, SetupScope, apply_setup, plan_setup};
 pub use skills::{
     InstallResult, InstallTarget, SkillPack, SkillPackEntry, SkillSource, install_skills,
     list_packs, load_pack, load_pack_with_remote_fetch,

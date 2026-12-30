@@ -135,28 +135,32 @@ esac
 
 "${INSTALL_DIR}/espal" --version
 
-# --- Offer to wire up the MCP server ---
+# --- Offer to connect coding agents ---
 
 ESPAL_BIN="${INSTALL_DIR}/espal"
 
 echo ""
-echo "espal ships an MCP server (espal mcp serve) for AI coding assistants"
-echo "(Claude Code, Cursor, VS Code/Copilot, Codex, Zed, Antigravity, ...)."
+echo "espal works with coding agents such as Claude Code, Copilot, Cursor and Codex."
 
 # Only prompt when a terminal is attached. With \`curl ... | sh\` stdin is the
 # pipe, so read from /dev/tty if it's available; otherwise just print the hint.
 if [ -r /dev/tty ]; then
-  printf "Wire it into your editors now? [y/N] "
+  printf "Connect it to yours now? [y/N] "
   read -r REPLY < /dev/tty || REPLY=""
   case "${REPLY}" in
     [yY] | [yY][eE][sS])
       # Pass the absolute path so GUI clients don't depend on PATH.
-      "${ESPAL_BIN}" mcp install --command "${ESPAL_BIN}" < /dev/tty || true
+      # Releases before 0.10 have no `setup` command.
+      if "${ESPAL_BIN}" setup --help >/dev/null 2>&1; then
+        "${ESPAL_BIN}" setup --user --command "${ESPAL_BIN}" < /dev/tty || true
+      else
+        "${ESPAL_BIN}" mcp install --command "${ESPAL_BIN}" < /dev/tty || true
+      fi
       ;;
     *)
-      echo "Skipped. Wire it up later with: espal mcp install"
+      echo "Skipped. Connect it later with: espal setup"
       ;;
   esac
 else
-  echo "Wire it up with: espal mcp install"
+  echo "Connect it with: espal setup"
 fi

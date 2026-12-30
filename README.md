@@ -24,6 +24,15 @@ curl -sSf https://raw.githubusercontent.com/yarrib/espalier/main/install.sh | sh
 
 Auto-detects your platform and downloads the right binary from GitHub Releases.
 
+## Use it with your coding agent
+
+```bash
+espal setup    # Claude Code, Copilot, Cursor or Codex
+```
+
+This adds Espalier's MCP server and a skill to your project. Then ask your agent to
+"start a new Databricks project with Espalier". [More](docs/usage/setup.md).
+
 ## Quick Start
 
 ```bash

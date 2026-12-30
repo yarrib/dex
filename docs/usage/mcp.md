@@ -42,10 +42,14 @@ cargo install --path crates/espal-cli
 
 See [Installation](../installation.md) for full details.
 
-## Quick setup: `espal mcp install`
+## Quick setup
 
-The fastest way to wire Espalier into your editors is to let Espalier write the config for
-you. It merges a `espal` entry into each client's config file **without disturbing
+For Claude Code, Copilot, Cursor or Codex, use [`espal setup`](setup.md). It also installs
+the Espalier skill.
+
+### Only the server: `espal mcp install`
+
+This covers more clients but adds only the MCP server. It merges a `espal` entry into each client's config file **without disturbing
 any servers you already have**.
 
 ```bash

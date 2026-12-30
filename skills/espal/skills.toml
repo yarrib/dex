@@ -1,0 +1,10 @@
+[pack]
+name        = "espal"
+description = "Teaches a coding agent when and how to use Espalier"
+version     = "0.1.0"
+
+[[skills]]
+name        = "espal"
+type        = "skill"
+file        = "skills/espal/SKILL.md"
+description = "Start, update and extend projects with Espalier (the espal command)"
