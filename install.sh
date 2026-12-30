@@ -100,7 +100,6 @@ trap 'rm -f "${TMP_FILE}"' EXIT
 
 download_failed() {
   echo "Error: could not download ${BINARY_NAME} for ${TAG}."
-  echo "It may not be attached to this release yet (macOS builds can arrive later)."
   echo "See https://github.com/${REPO}/releases, or build it with Rust:"
   echo "  cargo install --git https://github.com/${REPO} --tag ${TAG} espal-cli"
   exit 1

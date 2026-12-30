@@ -36,8 +36,8 @@ espal --help
 |---|---|
 | Linux x86\_64 | `espal-linux-x86_64` |
 | Linux aarch64 | `espal-linux-aarch64` |
-| macOS Apple Silicon | `espal-macos-aarch64` |
-| macOS Intel | `espal-macos-x86_64` |
+| macOS Apple Silicon (macOS 11 or later) | `espal-macos-aarch64` |
+| macOS Intel (10.13 or later) | `espal-macos-x86_64` |
 
 3. Make it executable and move it onto your `PATH`:
 
