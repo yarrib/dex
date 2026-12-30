@@ -74,6 +74,16 @@ espal init --template agent-dbos
     the recommended UX; `espal init --template agent-*` is the equivalent
     low-level form.
 
+espal setup [claude|copilot|cursor|codex ...] [--all] [--user] [--dir <path>]
+            [--command <path>] [--dry-run]
+    Connect espal to coding agents: writes each agent's MCP config and the
+    `espal` skill (.claude/skills/ for Claude Code, .agents/skills/ for the
+    rest). Project files by default; --user targets the home directory and
+    prints commands for settings that Claude Code and VS Code manage
+    themselves. All changes are planned before any file is written. An existing
+    espal entry is kept unless --command is given. Omit agents for a picker;
+    without a terminal, agents or --all are required.
+
 espal mcp serve
     Start the MCP server for AI agent integration.
     Tools: list_templates, get_template_variables, scaffold_project,

@@ -310,53 +310,68 @@ fn merge_json(
     Ok(out)
 }
 
+/// Edits the file in place, so the user's comments and layout survive.
 fn merge_codex_toml(existing: &str, command: &str, path: &str) -> Result<String, EspalError> {
-    let mut root: toml::Value = if existing.trim().is_empty() {
-        toml::Value::Table(toml::value::Table::new())
-    } else {
-        existing
-            .parse::<toml::Value>()
-            .map_err(|e| McpError::Parse {
-                path: path.to_string(),
-                message: e.to_string(),
-            })?
-    };
+    let mut doc = parse_codex_toml(existing, path)?;
 
-    let table = root.as_table_mut().ok_or_else(|| McpError::NotAnObject {
-        path: path.to_string(),
-        key: "<root>".to_string(),
-    })?;
-
-    let servers = table
+    let servers = doc
         .entry("mcp_servers")
-        .or_insert_with(|| toml::Value::Table(toml::value::Table::new()));
-    let servers_tbl = servers
-        .as_table_mut()
+        .or_insert_with(|| {
+            let mut table = toml_edit::Table::new();
+            table.set_implicit(true);
+            toml_edit::Item::Table(table)
+        })
+        .as_table_like_mut()
         .ok_or_else(|| McpError::NotAnObject {
             path: path.to_string(),
             key: "mcp_servers".to_string(),
         })?;
 
-    let mut espal = toml::value::Table::new();
+    let mut espal = toml_edit::Table::new();
+    espal.insert("command", toml_edit::value(command));
     espal.insert(
-        "command".to_string(),
-        toml::Value::String(command.to_string()),
+        "args",
+        toml_edit::value(toml_edit::Array::from_iter(["mcp", "serve"])),
     );
-    espal.insert(
-        "args".to_string(),
-        toml::Value::Array(vec![
-            toml::Value::String("mcp".to_string()),
-            toml::Value::String("serve".to_string()),
-        ]),
-    );
-    servers_tbl.insert(SERVER_KEY.to_string(), toml::Value::Table(espal));
+    servers.insert(SERVER_KEY, toml_edit::Item::Table(espal));
+    Ok(doc.to_string())
+}
 
-    toml::to_string_pretty(&root).map_err(|e| {
-        EspalError::Mcp(McpError::Serialize {
+fn parse_codex_toml(existing: &str, path: &str) -> Result<toml_edit::DocumentMut, McpError> {
+    existing
+        .parse()
+        .map_err(|e: toml_edit::TomlError| McpError::Parse {
             path: path.to_string(),
             message: e.to_string(),
         })
-    })
+}
+
+/// Whether `existing` already has a espal server entry for `client`.
+pub(crate) fn has_espal_server(
+    client: McpClient,
+    existing: &str,
+    path: &str,
+) -> Result<bool, EspalError> {
+    if existing.trim().is_empty() {
+        return Ok(false);
+    }
+    let key = match client.format() {
+        Format::McpServers => "mcpServers",
+        Format::Servers => "servers",
+        Format::ContextServers => "context_servers",
+        Format::CodexToml => {
+            let doc = parse_codex_toml(existing, path)?;
+            return Ok(doc
+                .get("mcp_servers")
+                .and_then(|servers| servers.get(SERVER_KEY))
+                .is_some());
+        }
+    };
+    let root: Value = serde_json::from_str(existing).map_err(|e| McpError::Parse {
+        path: path.to_string(),
+        message: e.to_string(),
+    })?;
+    Ok(root.get(key).and_then(|s| s.get(SERVER_KEY)).is_some())
 }
 
 #[cfg(test)]
@@ -487,6 +502,18 @@ mod tests {
         assert_eq!(
             v["mcpServers"]["espal"]["command"],
             "/Users/me/.local/bin/espal"
+        );
+    }
+
+    #[test]
+    fn codex_keeps_comments_and_other_settings() {
+        let existing =
+            "# my notes\nmodel = \"x\" # fast\n\n[mcp_servers.other]\ncommand = \"foo\"\n";
+        let out = build_client_config(McpClient::Codex, existing, "espal", "c.toml").unwrap();
+        assert!(out.starts_with(existing), "{out}");
+        assert!(
+            out.contains("[mcp_servers.espal]\ncommand = \"espal\""),
+            "{out}"
         );
     }
 }

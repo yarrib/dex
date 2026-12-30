@@ -7,6 +7,7 @@
 # Usage
 
 - [Overview](usage/index.md)
+- [espal setup](usage/setup.md)
 - [espal init](usage/init.md)
 - [espal update](usage/update.md)
 - [Scheduled updates](usage/update-agent.md)

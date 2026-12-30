@@ -2313,3 +2313,48 @@ fn update_runs_post_update_hook() {
         "post_update hook did not run (or wasn't rendered)"
     );
 }
+
+#[test]
+fn setup_connects_all_agents_and_keeps_other_servers() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join(".mcp.json");
+    std::fs::write(&config, r#"{"mcpServers":{"other":{"command":"x"}}}"#).unwrap();
+    espal()
+        .args(["setup", "--all", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+    let config = std::fs::read_to_string(config).unwrap();
+    assert!(config.contains("other") && config.contains("espal"));
+    for file in [
+        ".claude/skills/espal/SKILL.md",
+        ".agents/skills/espal/SKILL.md",
+        ".vscode/mcp.json",
+        ".cursor/mcp.json",
+        ".codex/config.toml",
+    ] {
+        assert!(dir.path().join(file).exists(), "{file}");
+    }
+}
+
+#[test]
+fn setup_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    espal()
+        .args(["setup", "claude", "--dry-run", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+    assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn setup_without_a_terminal_needs_an_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    espal()
+        .args(["setup", "--dir"])
+        .arg(dir.path())
+        .write_stdin("")
+        .assert()
+        .failure();
+}

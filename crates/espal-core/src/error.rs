@@ -130,6 +130,11 @@ pub enum McpError {
     )]
     UnknownClient(String),
 
+    #[error(
+        "no coding agent chosen. Name one or more (for example `espal setup claude cursor`) or use --all"
+    )]
+    NoAgentChosen,
+
     #[error("could not determine your home directory (needed for {0} config)")]
     HomeDirNotFound(&'static str),
 

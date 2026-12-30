@@ -7,6 +7,7 @@ pub mod mcp;
 pub mod passthrough;
 pub mod prompting;
 pub mod run;
+pub mod setup;
 pub mod skills;
 pub mod templates;
 pub mod update;

@@ -9,6 +9,8 @@ use clap::Parser;
 #[derive(Parser)]
 #[command(name = "espal", version, about)]
 enum Cli {
+    /// Connect espal to Claude, Copilot, Cursor or Codex.
+    Setup(commands::setup::SetupArgs),
     /// Scaffold a new project from a template.
     Init(commands::init::InitArgs),
     /// Scaffold and manage AI agent projects.
@@ -38,6 +40,7 @@ fn main() {
     let cli = Cli::parse();
 
     let result = match cli {
+        Cli::Setup(args) => commands::setup::run(args),
         Cli::Init(args) => commands::init::run(args),
         Cli::Agent(args) => commands::agent::run(args),
         Cli::AgentEnv(args) => commands::agent_env::run(args),
