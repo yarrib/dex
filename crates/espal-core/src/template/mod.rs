@@ -1,10 +1,14 @@
 //! Template system: engine, manifest parsing, registry, and variable handling.
 
+pub mod answers;
+pub mod catalog;
 pub mod engine;
 pub mod manifest;
 pub mod registry;
 pub mod variables;
 
+pub use answers::{AnswerSources, ResolvedAnswers, resolve_answers};
+pub use catalog::{Catalog, CatalogEntry, TemplateOrigin, load_catalog};
 pub use engine::TemplateEngine;
 pub use manifest::{FileRule, HooksSpec, OnSuccessSpec, TemplateManifest, TemplateSkillsSpec};
 pub use registry::TemplateSource;

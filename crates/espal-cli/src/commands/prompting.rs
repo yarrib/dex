@@ -5,11 +5,10 @@
 //! and otherwise prompt (or fall back to defaults under `--no-prompt`). This
 //! module owns the per-variable prompt so the two commands can't drift.
 
-use std::collections::HashMap;
-
 use dialoguer::{Confirm, Input, MultiSelect, Select};
 
 use espal_core::EspalError;
+use espal_core::template::answers::default_value;
 use espal_core::template::variables::{VariableSpec, VariableType};
 
 /// Produce a value for one variable, either by prompting or — under
@@ -23,25 +22,7 @@ pub fn prompt_variable(
     no_prompt: bool,
 ) -> Result<minijinja::Value, EspalError> {
     if no_prompt {
-        let val = match spec.var_type {
-            VariableType::Bool => {
-                let b = effective_default.is_empty() || effective_default == "true";
-                minijinja::Value::from(b)
-            }
-            VariableType::Choice => {
-                let v = if effective_default.is_empty() {
-                    spec.choices
-                        .as_ref()
-                        .and_then(|c| c.first().cloned())
-                        .unwrap_or_default()
-                } else {
-                    effective_default.to_string()
-                };
-                minijinja::Value::from(v)
-            }
-            _ => minijinja::Value::from(effective_default.to_string()),
-        };
-        return Ok(val);
+        return Ok(default_value(spec, effective_default));
     }
 
     let val = match spec.var_type {
@@ -117,58 +98,6 @@ pub fn prompt_variable(
         }
     };
     Ok(val)
-}
-
-/// Convert a typed TOML value (from a saved answer) into a minijinja value,
-/// preserving bool → bool and string → string so template conditionals behave
-/// correctly on replay.
-#[must_use]
-pub fn toml_val_to_minijinja(v: &toml::Value) -> minijinja::Value {
-    match v {
-        toml::Value::Boolean(b) => minijinja::Value::from(*b),
-        toml::Value::String(s) => minijinja::Value::from(s.clone()),
-        toml::Value::Integer(i) => minijinja::Value::from(*i),
-        toml::Value::Float(f) => minijinja::Value::from(*f),
-        _ => minijinja::Value::from(v.to_string()),
-    }
-}
-
-/// Render a TOML default value as a display string for prompting.
-#[must_use]
-pub fn toml_value_to_string(v: &toml::Value) -> String {
-    match v {
-        toml::Value::String(s) => s.clone(),
-        toml::Value::Boolean(b) => b.to_string(),
-        toml::Value::Integer(i) => i.to_string(),
-        toml::Value::Float(f) => f.to_string(),
-        other => other.to_string(),
-    }
-}
-
-/// Evaluate a Jinja2 boolean expression against already-resolved variables.
-///
-/// Returns `true` for a truthy result, `false` otherwise (including on
-/// evaluation errors, so a bad `when` expression skips the variable rather
-/// than crashing the prompt loop).
-#[must_use]
-pub fn evaluate_when(expr: &str, vars: &HashMap<String, minijinja::Value>) -> bool {
-    let env = minijinja::Environment::new();
-    let source = format!("{{% if {expr} %}}true{{% else %}}false{{% endif %}}");
-    env.render_str(&source, vars)
-        .is_ok_and(|r| r.trim() == "true")
-}
-
-/// The default value a skipped (`when` false) variable takes, typed by its
-/// declared kind.
-#[must_use]
-pub fn skipped_default(spec: &VariableSpec, effective_default: &str) -> minijinja::Value {
-    match spec.var_type {
-        VariableType::Bool => {
-            let b = effective_default.is_empty() || effective_default == "true";
-            minijinja::Value::from(b)
-        }
-        _ => minijinja::Value::from(effective_default.to_string()),
-    }
 }
 
 pub(crate) fn io_error(e: impl std::fmt::Display) -> EspalError {

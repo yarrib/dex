@@ -106,15 +106,14 @@ pub fn run(args: SkillsArgs) -> Result<(), EspalError> {
 /// record the choice in `espal.toml`. Invoked by the scaffold flow (`espal init` and
 /// the MCP `scaffold_agent` tool) so the output is identical on both paths.
 ///
-/// `quiet` suppresses per-file output; a one-line summary is still printed.
+/// A pack that can't be loaded is reported in the result, not treated as an error.
 pub fn install_template_skills(
     target_dir: &std::path::Path,
     packs: &[String],
     targets: &[InstallTarget],
-    quiet: bool,
-) -> Result<usize, EspalError> {
+) -> Result<InstalledSkills, EspalError> {
     let config = load_espal_config();
-    let mut total = 0usize;
+    let mut installed = InstalledSkills::default();
 
     for pack_name in packs {
         match load_pack_with_remote_fetch(
@@ -124,20 +123,13 @@ pub fn install_template_skills(
             false,
         ) {
             Ok(pack) => {
-                let result = install_skills(&pack, target_dir, targets)?;
-                total += result.files_written.len();
-                if !quiet {
-                    println!(
-                        "  {} {} ({} files)",
-                        style("✓").green(),
-                        style(pack_name).cyan(),
-                        result.files_written.len()
-                    );
-                }
+                installed.files += install_skills(&pack, target_dir, targets)?
+                    .files_written
+                    .len();
             }
-            Err(e) => {
-                output::print_warning(&format!("could not load pack '{pack_name}': {e}"));
-            }
+            Err(e) => installed
+                .warnings
+                .push(format!("could not load pack '{pack_name}': {e}")),
         }
     }
 
@@ -146,7 +138,14 @@ pub fn install_template_skills(
         write_skills_to_espal_toml(&espal_toml, packs, targets)?;
     }
 
-    Ok(total)
+    Ok(installed)
+}
+
+/// What [`install_template_skills`] did.
+#[derive(Default)]
+pub struct InstalledSkills {
+    pub files: usize,
+    pub warnings: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -87,7 +87,11 @@ espal setup [claude|copilot|cursor|codex ...] [--all] [--user] [--dir <path>]
 espal mcp serve
     Start the MCP server for AI agent integration.
     Tools: list_templates, get_template_variables, scaffold_project,
-    scaffold_agent.
+    scaffold_agent, get_project, preview_update, apply_update, list_traits,
+    add_trait. Projects are created by the same code as `espal init`, including
+    configured template sources and standards. The server never runs project
+    tasks or template hooks; it reports the commands. Existing files and
+    uncommitted changes are errors unless overwrite / allow_uncommitted is set.
 
 espal mcp install [--client <name>...] [--all] [--dir <path>]
                 [--command <path>] [--dry-run]
