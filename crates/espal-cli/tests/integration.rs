@@ -2252,6 +2252,14 @@ fn every_template_has_agent_instructions_that_work() {
         );
         assert!(read("CLAUDE.md").contains("AGENTS.md"), "{template}");
 
+        // Both packages install a `pyspark` folder, so the last one installed
+        // overwrites the other and imports fail some of the time.
+        let deps = read("pyproject.toml");
+        assert!(
+            !(deps.contains("\"pyspark") && deps.contains("\"databricks-connect")),
+            "{template} depends on both pyspark and databricks-connect"
+        );
+
         let config = read("espal.toml");
         let text = [
             agents,
