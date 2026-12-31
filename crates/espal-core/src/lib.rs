@@ -10,6 +10,7 @@ pub mod config;
 pub mod context_graph;
 pub mod context_map;
 pub mod error;
+pub mod genie;
 pub mod mcp;
 pub mod project;
 pub mod scaffold;

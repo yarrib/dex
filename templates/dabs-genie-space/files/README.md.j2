@@ -32,6 +32,18 @@ databricks bundle deploy --target prod
 
 After deploying, open **Genie Agents** in your Databricks workspace.
 
+## Ask it from your coding agent
+
+Once it's deployed, connect Claude Code, Copilot, Cursor, Codex or Genie Code to it:
+
+```bash
+uv tool install unity-gateway     # Databricks' tool for connecting agents
+espal setup claude --data
+```
+
+Restart the agent, then ask a question about your data. A workspace admin has to turn on the
+**Managed MCP Servers** preview first.
+
 ## Customize
 
 Everything is in `resources/{{ project_name }}_genie_space.yml`:

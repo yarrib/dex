@@ -2992,3 +2992,59 @@ fn context_sync_groups_by_the_projects_own_areas() {
     .unwrap();
     assert!(index().contains("### 1. Ingestion"));
 }
+
+/// Stand-ins for `databricks` and `ug`, which only print or record what they're given.
+#[cfg(unix)]
+fn fake_databricks_tools(summary: &str) -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &str| {
+        let path = bin.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    write(
+        "databricks",
+        &format!(
+            "case \"$1\" in\nbundle) echo '{summary}' ;;\nauth) echo '{{\"details\":{{\"host\":\"https://w\"}}}}' ;;\nesac"
+        ),
+    );
+    write("ug", "echo \"$@\" > \"$(dirname \"$0\")/ug.log\"");
+    bin
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_data_connects_the_projects_own_genie_agent() {
+    let run = |summary: &str, extra: &[&str]| {
+        let bin = fake_databricks_tools(summary);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("databricks.yml"), "").unwrap();
+        let out = espal()
+            .args(["setup", "claude", "--data", "--dir"])
+            .arg(project.path())
+            .args(extra)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+            .output()
+            .unwrap();
+        let asked = std::fs::read_to_string(bin.path().join("ug.log")).unwrap_or_default();
+        (out, asked)
+    };
+
+    let deployed = r#"{"resources":{"genie_agents":{"a":{"display_name":"sales","id":"01f0"}}}}"#;
+    let (out, asked) = run(deployed, &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        asked.trim(),
+        "mcp add --agents claude --names genie-space:01f0 --workspace https://w"
+    );
+    let (_, asked) = run(deployed, &["--dry-run"]);
+    assert_eq!(asked, "", "a dry run must not connect anything");
+
+    let (_, asked) = run(r#"{"resources":{}}"#, &[]);
+    assert!(asked.contains("system.ai.genie_one_mcp"), "{asked}");
+
+    let (out, asked) = run(r#"{"resources":{"genie_agents":{"a":{}}}}"#, &[]);
+    assert!(!out.status.success(), "an undeployed agent can't be used");
+    assert_eq!(asked, "");
+}
