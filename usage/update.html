@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a55d2b30.js";
+            window.path_to_searchindex_js = "../searchindex-be24b2dd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-777496b1.js"></script>
+        <script src="../toc-2384432c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -205,6 +205,12 @@ markers</strong> (<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> / <code>=======</cod
 Files that aren’t part of the template are never touched, so unrelated local
 work never conflicts. <code>espal update</code> exits <code>0</code> even when there are conflicts —
 they’re a normal, expected outcome.</p>
+<p>Two kinds of new file never conflict with one you already have:</p>
+<ul>
+<li><strong><code>espal.toml</code></strong>: settings and tasks you don’t have are added. Yours stay as they are.</li>
+<li><strong>Files the template marks <code>overwrite = false</code></strong>, such as <code>AGENTS.md</code>: yours is kept, and the
+update tells you.</li>
+</ul>
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <div class="table-wrapper">
 <table>

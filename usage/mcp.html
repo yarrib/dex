@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a55d2b30.js";
+            window.path_to_searchindex_js = "../searchindex-be24b2dd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-777496b1.js"></script>
+        <script src="../toc-2384432c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -194,16 +194,33 @@ projects, listing templates, and creating agents without leaving the chat interf
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Tool</th><th>Description</th></tr>
+<tr><th>Tool</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr><td><code>list_templates</code></td><td>Returns all built-in templates with names and descriptions</td></tr>
-<tr><td><code>get_template_variables</code></td><td>Returns variable specs for a named template</td></tr>
-<tr><td><code>scaffold_project</code></td><td>Scaffolds a project from a template into a directory</td></tr>
-<tr><td><code>scaffold_agent</code></td><td>Scaffolds a batteries-included AI agent project (<code>sdk</code> = <code>anthropic</code>, <code>openai</code>, or <code>baml</code>); also installs the <code>default</code> + <code>agent-dev</code> skill packs</td></tr>
+<tr><td><code>list_templates</code></td><td>Lists your team’s templates and the built-in ones</td></tr>
+<tr><td><code>get_template_variables</code></td><td>Shows a template’s variables, choices and defaults</td></tr>
+<tr><td><code>scaffold_project</code></td><td>Creates a project from a template</td></tr>
+<tr><td><code>scaffold_agent</code></td><td>Creates an AI agent project (<code>sdk</code> = <code>anthropic</code>, <code>openai</code>, <code>baml</code> or <code>pydantic-ai</code>) with skills for coding agents</td></tr>
+<tr><td><code>get_project</code></td><td>Describes a project: its template, added features, and tasks</td></tr>
+<tr><td><code>preview_update</code></td><td>Shows what template changes would do to a project, with diffs</td></tr>
+<tr><td><code>apply_update</code></td><td>Brings template changes in, keeping local edits</td></tr>
+<tr><td><code>list_traits</code></td><td>Lists features you can add, such as CI, Docker and scheduled updates</td></tr>
+<tr><td><code>add_trait</code></td><td>Adds one to a project, or previews it</td></tr>
 </tbody>
 </table>
 </div>
+<p>A project your agent creates is the same as one from <code>espal init</code>. It uses the same
+<a href="../extending.html">team templates</a> and saved standards.</p>
+<h2 id="what-it-wont-do-on-its-own"><a class="header" href="#what-it-wont-do-on-its-own">What it won’t do on its own</a></h2>
+<ul>
+<li><strong>Run your project’s commands.</strong> Tasks and template hooks are shown to the agent as text. To
+run one it has to use its own shell, so you see the real command before it runs.</li>
+<li><strong>Replace files.</strong> Creating a project over existing files fails unless <code>overwrite</code> is set.</li>
+<li><strong>Update over uncommitted work.</strong> <code>apply_update</code> fails unless <code>allow_uncommitted</code> is set, so
+you can always undo an update with git.</li>
+<li><strong>Guess.</strong> Values that don’t fit are refused, and the agent is told which defaults were used so
+it can tell you.</li>
+</ul>
 <h2 id="installation"><a class="header" href="#installation">Installation</a></h2>
 <p>Install the <code>espal</code> binary first — the MCP server is built in, no separate install needed.</p>
 <p><strong>Install script (Linux/macOS):</strong></p>
@@ -367,7 +384,12 @@ and its <strong>args</strong> (<code>["mcp", "serve"]</code>). Map those onto th
 <p><strong>Scaffold an AI agent:</strong></p>
 <pre><code>Scaffold an anthropic agent called triage_bot in ~/projects/triage_bot
 </code></pre>
-<p>The assistant will call the appropriate tool and report the created files.</p>
+<p><strong>Bring in template changes:</strong></p>
+<pre><code>Are there template updates for this project? Show me before you change anything.
+</code></pre>
+<p><strong>Add a feature:</strong></p>
+<pre><code>Add GitHub Actions CI to this project
+</code></pre>
 <h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
 <li><a href="../installation.html">Installation</a></li>
