@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-aae1baef.js";
+            window.path_to_searchindex_js = "../searchindex-0decc8bc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-21f58ed6.js"></script>
+        <script src="../toc-915417dd.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -185,7 +185,7 @@
 coding-assistant agnostic: it works with Claude Code, Cursor, Copilot, Claude
 Desktop, or any MCP client out of the box.</p>
 <h2 id="synopsis"><a class="header" href="#synopsis">Synopsis</a></h2>
-<pre><code>espal agent new [--sdk &lt;anthropic|openai|baml|pydantic-ai&gt;] [--runtime &lt;standard|durable&gt;]
+<pre><code>espal agent new [--sdk &lt;anthropic|openai|baml|pydantic-ai|langgraph&gt;] [--runtime &lt;standard|durable&gt;]
               [--decisions &lt;none|jev|llm&gt;] [--dir &lt;path&gt;] [--no-prompt]
               [--preset &lt;profile&gt;] [--standards &lt;path&gt;]
 </code></pre>
@@ -196,11 +196,15 @@ choice to the <code>agent-*</code> family.</p>
 espal agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
 espal agent new --sdk baml          # BAML typed functions (any provider)
 espal agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
+espal agent new --sdk langgraph     # LangGraph on Databricks Agent Bricks (beta)
 </code></pre>
 <p>With <code>pydantic-ai</code>, the provider is part of the model string
 (<code>AGENT_MODEL=anthropic:claude-opus-5-5</code>, <code>openai:gpt-5.5</code>, …): the review
 verdict is a typed <code>output_type</code> that Pydantic AI validates and retries, and
 tests run on its <code>FunctionModel</code> with real model requests blocked.</p>
+<p><code>langgraph</code> uses the <code>agent-bricks</code> template, which works differently from the others. Databricks
+hosts the agent, and the rest of this page doesn’t apply to it. See
+<a href="../templates/built-in.html#agent-bricks">built-in templates</a>.</p>
 <p>Omit <code>--sdk</code> to be prompted.</p>
 <h2 id="runtime-choice"><a class="header" href="#runtime-choice">Runtime choice</a></h2>
 <pre><code class="language-bash">espal agent new --sdk openai                       # default: plain agent loop

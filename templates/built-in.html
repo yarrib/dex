@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-aae1baef.js";
+            window.path_to_searchindex_js = "../searchindex-0decc8bc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-21f58ed6.js"></script>
+        <script src="../toc-915417dd.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -197,6 +197,7 @@ Try any of them in the <a href="../sandbox.html">sandbox</a> without installing 
 <tr><td><code>dabs-ml</code></td><td><em>(Deprecated — use <code>dabs-platform</code> with <code>--preset mlops</code>)</em> MLflow training + serving</td></tr>
 <tr><td><code>dabs-aiagent</code></td><td><em>(Deprecated — use <code>dabs-platform</code> with <code>--preset agents</code>)</em> AI agent serving</td></tr>
 <tr><td><strong><code>agent-dbos</code></strong></td><td>An agent whose runs must survive crashes, redeploys, or a wait for human approval (durable execution on DBOS)</td></tr>
+<tr><td><strong><code>agent-bricks</code></strong></td><td>A LangGraph agent that Databricks hosts, with Genie, approvals and memory</td></tr>
 </tbody>
 </table>
 </div>
@@ -239,6 +240,43 @@ component adds its own gated directory (<code>pipeline/</code>, <code>ml/</code>
 in <code>~/.config/espal/config.toml</code>, and ship org constants via <code>standards.toml</code>. See the
 template’s own README (<code>templates/dabs-platform/README.md</code>).</p>
 </blockquote>
+<hr>
+<h2 id="agent-bricks"><a class="header" href="#agent-bricks">agent-bricks</a></h2>
+<p>A LangGraph agent that runs on Databricks Apps through
+<a href="https://github.com/databricks/databricks-ai-bridge/tree/main/integrations/agentbricks">Agent Bricks</a>.
+The Agent Bricks CLI is in beta.</p>
+<pre><code class="language-bash">espal agent new --sdk langgraph --dir my_agent
+cd my_agent
+uv run pytest                  # no Databricks account needed
+uv run ask "What can you do?"  # needs `databricks auth login`
+uv run agentbricks deploy
+</code></pre>
+<p><code>agentbricks init</code> makes a project like this too. Use this template to also get template updates,
+skills for your coding agent, tests that run offline and a CI workflow, in much less code.</p>
+<ul>
+<li><strong>Tools</strong> go in <code>tools.py</code>. The agent stops for a person’s approval before it runs any listed in
+<code>NEEDS_APPROVAL</code>.</li>
+<li><strong>Your data:</strong> give it a Genie Agent ID and it can answer questions with that agent, using the
+permissions of whoever is asking. Add more with <code>agentbricks tools add</code>.</li>
+<li><strong>History:</strong> turn on <code>keep_history</code> to keep conversations and memories in Databricks. Your workspace
+needs the Agent Memory Sessions preview.</li>
+<li><strong>Restarts:</strong> a request that’s interrupted carries on from its last finished step.</li>
+</ul>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variable</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>project_name</code></td><td>string</td><td><em>(required)</em></td><td>Also the app’s name, <code>agent-bricks-&lt;name&gt;</code>, cut to 17 characters</td></tr>
+<tr><td><code>description</code></td><td>string</td><td><em>(required)</em></td><td>What the agent does, used in its instructions</td></tr>
+<tr><td><code>python_version</code></td><td>choice</td><td><code>3.12</code></td><td></td></tr>
+<tr><td><code>genie_space_id</code></td><td>string</td><td><em>(blank)</em></td><td>Genie Agent to answer questions about data</td></tr>
+<tr><td><code>keep_history</code></td><td>bool</td><td><code>false</code></td><td>Keep conversations and memories in Databricks</td></tr>
+<tr><td><code>include_ci</code></td><td>bool</td><td><code>true</code></td><td>GitHub Actions workflow that runs the tests</td></tr>
+</tbody>
+</table>
+</div>
 <hr>
 <h2 id="agent-dbos"><a class="header" href="#agent-dbos">agent-dbos</a></h2>
 <p>A Python agent service whose runs are <strong>durable</strong>: every LLM call and tool call is a
