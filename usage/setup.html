@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9a68cd60.js";
+            window.path_to_searchindex_js = "../searchindex-fd69cb2d.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-990a31a4.js"></script>
+        <script src="../toc-b5bcfe7b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,7 +182,7 @@
                     <main>
                         <h1 id="espal-setup"><a class="header" href="#espal-setup">espal setup</a></h1>
 <p>Connect Espalier to your coding agent, so you can ask for a project in plain words.
-Works with Claude Code, GitHub Copilot in VS Code, Cursor and Codex.</p>
+Works with Claude Code, GitHub Copilot in VS Code, Cursor, Codex and Databricks’ Genie Code CLI.</p>
 <pre><code class="language-bash">cd my_project
 espal setup                  # choose from a list
 espal setup claude copilot   # or name them
@@ -194,11 +194,11 @@ template changes”.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th></th><th>Claude Code</th><th>Copilot</th><th>Cursor</th><th>Codex</th></tr>
+<tr><th></th><th>Claude Code</th><th>Copilot</th><th>Cursor</th><th>Codex</th><th>Genie Code</th></tr>
 </thead>
 <tbody>
-<tr><td><a href="mcp.html">MCP server</a></td><td><code>.mcp.json</code></td><td><code>.vscode/mcp.json</code></td><td><code>.cursor/mcp.json</code></td><td><code>.codex/config.toml</code></td></tr>
-<tr><td>Skill</td><td><code>.claude/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td></tr>
+<tr><td><a href="mcp.html">MCP server</a></td><td><code>.mcp.json</code></td><td><code>.vscode/mcp.json</code></td><td><code>.cursor/mcp.json</code></td><td><code>.codex/config.toml</code></td><td><code>.genie/config.toml</code></td></tr>
+<tr><td>Skill</td><td><code>.claude/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td><td><code>.agents/skills/espal/</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -228,7 +228,26 @@ skills, so put your own instructions in <code>AGENTS.md</code> or <code>CLAUDE.m
 and don’t deploy to staging or prod unless you name them.</p>
 <p>In a Databricks project, <code>espal setup</code> also offers to install
 <a href="https://github.com/databricks/databricks-agent-skills">Databricks’ own skills</a>, which cover
-bundles, jobs, pipelines, Genie and more. They go in your home directory, for all your projects.</p>
+bundles, jobs, pipelines, Genie and more. They go in your home directory, for all your projects.
+Genie Code comes with them.</p>
+<h2 id="ask-questions-about-your-data"><a class="header" href="#ask-questions-about-your-data">Ask questions about your data</a></h2>
+<pre><code class="language-bash">espal setup claude --data
+</code></pre>
+<p>This also connects your agents to <a href="https://learn.microsoft.com/azure/databricks/agents/mcp-tools/genie-mcp">Genie</a>,
+so you can ask “which regions had the most returns last month?” without leaving your editor. Answers
+use your own Databricks permissions.</p>
+<ul>
+<li><strong>If the project has a Genie Agent</strong>, such as one from the <code>dabs-genie-space</code> template, it connects
+to that one. Deploy it first. Use <code>--target</code> to pick staging or prod.</li>
+<li><strong>Otherwise</strong> it connects to Genie One, which answers from all the data you can see. Genie Code can
+already do this.</li>
+</ul>
+<p>You need Databricks’ <code>ug</code> tool, which makes the connection and keeps you signed in:
+<code>uv tool install unity-gateway</code>. The connection goes in your home directory, not the project, so each
+person runs this once.</p>
+<p>If it’s refused, ask a workspace admin. A Genie Agent needs the <strong>Managed MCP Servers</strong> preview turned
+on, and Genie One needs <code>EXECUTE</code> on <code>system.ai.genie_one_mcp</code>. Questions run on a SQL warehouse and
+are billed.</p>
 <h2 id="for-every-project"><a class="header" href="#for-every-project">For every project</a></h2>
 <pre><code class="language-bash">espal setup --user
 </code></pre>
@@ -242,11 +261,13 @@ one command for you to run.</p>
 <tr><th>Option</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>claude</code>, <code>copilot</code>, <code>cursor</code>, <code>codex</code></td><td>Agents to connect. Leave out to choose from a list</td></tr>
-<tr><td><code>--all</code></td><td>Connect all four</td></tr>
+<tr><td><code>claude</code>, <code>copilot</code>, <code>cursor</code>, <code>codex</code>, <code>genie-code</code></td><td>Agents to connect. Leave out to choose from a list</td></tr>
+<tr><td><code>--all</code></td><td>Connect all five</td></tr>
 <tr><td><code>--user</code></td><td>Set up your home directory instead of one project</td></tr>
 <tr><td><code>--dir</code>, <code>-d</code></td><td>Project directory. Defaults to the current one</td></tr>
 <tr><td><code>--command</code></td><td>Program the agent starts. Defaults to <code>espal</code>, or whatever is already set</td></tr>
+<tr><td><code>--data</code></td><td>Also let the agents ask questions about your Databricks data</td></tr>
+<tr><td><code>--target</code>, <code>-t</code></td><td>With <code>--data</code>, the bundle target whose Genie Agent to use</td></tr>
 <tr><td><code>--dry-run</code></td><td>Show what would change</td></tr>
 </tbody>
 </table>
@@ -257,7 +278,7 @@ one command for you to run.</p>
 <code>PATH</code>. Run <code>espal setup --command "$(command -v espal)"</code>. That path is specific to your
 machine, so use it with <code>--user</code> rather than committing it.</li>
 <li><strong>Claude Code</strong> asks you to approve a project’s MCP server the first time.</li>
-<li><strong>Codex</strong> reads a project’s config only once you’ve trusted the project.</li>
+<li><strong>Codex</strong> and <strong>Genie Code</strong> read a project’s config only once you’ve trusted the project.</li>
 </ul>
 <p>For Claude Desktop, Zed and Antigravity, use <a href="mcp.html"><code>espal mcp install</code></a>.</p>
 

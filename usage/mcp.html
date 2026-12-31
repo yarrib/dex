@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9a68cd60.js";
+            window.path_to_searchindex_js = "../searchindex-fd69cb2d.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-990a31a4.js"></script>
+        <script src="../toc-b5bcfe7b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,7 +187,7 @@
 </code></pre>
 <h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
 <p>The MCP (Model Context Protocol) server lets AI coding tools — Claude Code, Claude
-Desktop, Cursor, VS Code / GitHub Copilot, OpenAI Codex, Zed, Google Antigravity,
+Desktop, Cursor, VS Code / GitHub Copilot, OpenAI Codex, Genie Code, Zed, Google Antigravity,
 and any other MCP-capable client — call Espalier operations directly: scaffolding
 projects, listing templates, and creating agents without leaving the chat interface.</p>
 <h2 id="available-tools"><a class="header" href="#available-tools">Available tools</a></h2>
@@ -232,7 +232,7 @@ it can tell you.</li>
 </code></pre>
 <p>See <a href="../installation.html">Installation</a> for full details.</p>
 <h2 id="quick-setup"><a class="header" href="#quick-setup">Quick setup</a></h2>
-<p>For Claude Code, Copilot, Cursor or Codex, use <a href="setup.html"><code>espal setup</code></a>. It also installs
+<p>For Claude Code, Copilot, Cursor, Codex or Genie Code, use <a href="setup.html"><code>espal setup</code></a>. It also installs
 the Espalier skill.</p>
 <h3 id="only-the-server-espal-mcp-install"><a class="header" href="#only-the-server-espal-mcp-install">Only the server: <code>espal mcp install</code></a></h3>
 <p>This covers more clients but adds only the MCP server. It merges a <code>espal</code> entry into each client’s config file <strong>without disturbing
@@ -250,7 +250,7 @@ espal mcp install --all
 espal mcp install --all --dry-run
 </code></pre>
 <p>Supported <code>--client</code> values: <code>claude-code</code>, <code>claude-desktop</code>, <code>cursor</code>, <code>vscode</code>
-(alias <code>copilot</code>), <code>codex</code>, <code>zed</code>, <code>antigravity</code>.</p>
+(alias <code>copilot</code>), <code>codex</code>, <code>genie-code</code>, <code>zed</code>, <code>antigravity</code>.</p>
 <p>Useful flags:</p>
 <div class="table-wrapper">
 <table>
@@ -277,7 +277,7 @@ config file location and its surrounding shape differ. The shapes you’ll see a
 <li><strong><code>mcpServers</code> JSON</strong> — Claude Desktop, Claude Code, Cursor, Antigravity</li>
 <li><strong><code>servers</code> JSON</strong> (with <code>"type": "stdio"</code>) — VS Code / GitHub Copilot</li>
 <li><strong><code>context_servers</code> JSON</strong> — Zed</li>
-<li><strong><code>mcp_servers</code> TOML</strong> — OpenAI Codex CLI</li>
+<li><strong><code>mcp_servers</code> TOML</strong> — OpenAI Codex CLI, Genie Code CLI</li>
 </ul>
 <blockquote>
 <p><strong>PATH note (read this first):</strong> GUI apps (Claude Desktop, Cursor, Zed,
@@ -339,6 +339,10 @@ appear once the server starts. (The standalone GitHub Copilot CLI uses its own
 <pre><code class="language-toml">[mcp_servers.espal]
 command = "espal"
 args = ["mcp", "serve"]
+</code></pre>
+<h3 id="genie-code-cli"><a class="header" href="#genie-code-cli">Genie Code CLI</a></h3>
+<p>The same as Codex, but in <code>~/.genie/config.toml</code>. Or run:</p>
+<pre><code class="language-bash">genie mcp add espal -- espal mcp serve
 </code></pre>
 <h3 id="zed"><a class="header" href="#zed">Zed</a></h3>
 <p>Zed calls them <em>context servers</em>. Add to <code>settings.json</code> (open with
