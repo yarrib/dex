@@ -32,8 +32,9 @@ pub use config::{
     save_answers, skills_cache_dir,
 };
 pub use context_graph::{
-    Edge, EdgeKind, ExportOptions, ExportReport, FunctionalArea, Node, NodeClass, SyncOptions,
-    SyncReport, export as export_context_graph, sync as sync_context_graph,
+    Area, AreaConfig, Areas, Change, ContextConfig, Edge, EdgeKind, Explanation, ExportOptions,
+    ExportReport, Node, NodeClass, SyncOptions, SyncReport, TemplateOrigin,
+    export as export_context_graph, sync as sync_context_graph, why,
 };
 pub use context_map::{ContextMap, write_context_map};
 pub use error::{AgentEnvError, ContextError, EspalError, McpError, SkillError, UpdateError};

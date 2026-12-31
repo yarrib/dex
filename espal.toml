@@ -1,0 +1,85 @@
+[project]
+name = "espalier"
+
+# How project memory groups this repo's history. The crates were called `dex-*`
+# before v0.9.0, so older commits need those paths.
+
+[[context.areas]]
+name = "Foundation & Architecture"
+paths = ["."]
+scopes = ["config", "core"]
+
+[[context.areas]]
+name = "Template Engine & Rendering"
+paths = ["crates/espal-core/src/template", "crates/dex-core/src/template"]
+scopes = ["template", "engine", "render"]
+
+[[context.areas]]
+name = "Scaffolding & Project Generation"
+paths = [
+    "crates/espal-core/src/scaffold",
+    "crates/espal-core/src/scaffold.rs",
+    "crates/espal-core/src/project.rs",
+    "crates/espal-core/src/update",
+    "crates/espal-core/src/apply_trait.rs",
+    "crates/dex-core/src/scaffold",
+    "crates/dex-core/src/scaffold.rs",
+    "crates/dex-core/src/update",
+    "crates/dex-core/src/apply_trait.rs",
+]
+scopes = ["scaffold", "trait", "update"]
+
+[[context.areas]]
+name = "Project Memory"
+paths = [
+    "crates/espal-core/src/context_graph",
+    "crates/espal-core/src/context_map.rs",
+    "crates/dex-core/src/context_graph",
+    "crates/dex-core/src/context_map.rs",
+]
+scopes = ["context", "context-map"]
+
+[[context.areas]]
+name = "CLI & Interfaces"
+paths = ["crates/espal-cli", "crates/espal-py", "crates/dex-cli", "crates/dex-py", "webapp"]
+scopes = ["cli"]
+
+[[context.areas]]
+name = "Skills, Traits & Extensibility"
+paths = [
+    "skills",
+    "traits",
+    "crates/espal-core/src/skills",
+    "crates/espal-core/src/traits",
+    "crates/dex-core/src/skills",
+    "crates/dex-core/src/traits",
+]
+scopes = ["skills", "traits"]
+
+[[context.areas]]
+name = "MCP & AI Integration"
+paths = [
+    "crates/espal-core/src/mcp",
+    "crates/espal-core/src/mcp.rs",
+    "crates/espal-core/src/setup.rs",
+    "crates/espal-cli/src/commands/mcp.rs",
+    "crates/espal-cli/src/commands/mcp_server.rs",
+    "crates/espal-cli/src/commands/setup.rs",
+    "crates/dex-core/src/mcp",
+    "crates/dex-core/src/mcp.rs",
+]
+scopes = ["mcp", "setup"]
+
+[[context.areas]]
+name = "Templates & Built-in Content"
+paths = ["templates"]
+scopes = ["templates", "agent"]
+
+[[context.areas]]
+name = "Docs, CI & Release"
+paths = [
+    "docs", ".github", "scripts", ".context", ".claude", ".agents", ".devcontainer",
+    "install.sh", "book.toml", "cliff.toml", "Makefile", "README.md", "AGENTS.md", "CLAUDE.md",
+]
+scopes = ["docs", "ci", "release", "deps", "build", "devcontainer"]
+background = true

@@ -1,19 +1,26 @@
-//! `espal context` — build and refresh the project-memory knowledge graph.
+//! `espal context` — build and refresh the project-memory knowledge graph, and
+//! explain code from its history.
 //!
 //! Wraps `espal_core::context_graph`: reads git history, classifies commits,
 //! stitches `[[wikilink]]` edges, and writes `.context/wiki/` (per-commit nodes
 //! plus INDEX.md) and `.context/USER_MANUAL.md`. The `/project-memory-engine`
 //! skill drives this command and adds semantic enrichment on top.
 
-use std::path::PathBuf;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use console::style;
 
-use espal_core::context_graph::{ExportOptions, SyncOptions, export, sync};
+use espal_core::context_graph::{
+    Explanation, ExportOptions, SyncOptions, TemplateOrigin, export, sync, why,
+};
 use espal_core::error::EspalError;
 
 use crate::output;
+
+/// Longest commit message shown in full by `why`.
+const MAX_BODY_LINES: usize = 20;
 
 #[derive(Args)]
 pub struct ContextArgs {
@@ -25,6 +32,8 @@ pub struct ContextArgs {
 pub enum ContextCommand {
     /// Build or refresh the project-memory graph under `.context/wiki/`.
     Sync(SyncArgs),
+    /// Explain why a file, or a line of it, is the way it is.
+    Why(WhyArgs),
     /// Render the graph into mdBook-ready pages for the docs site.
     Export(ExportArgs),
 }
@@ -51,6 +60,21 @@ pub struct SyncArgs {
 }
 
 #[derive(Args)]
+pub struct WhyArgs {
+    /// File to explain, with optional lines: `src/main.py`, `src/main.py:12` or
+    /// `src/main.py:12-20`.
+    target: String,
+
+    /// Folder that the file path starts from.
+    #[arg(short, long, default_value = ".")]
+    dir: PathBuf,
+
+    /// Most commits to show. The one that added the code is always included.
+    #[arg(short = 'n', long, default_value_t = 10)]
+    limit: usize,
+}
+
+#[derive(Args)]
 pub struct ExportArgs {
     /// Repository root to analyze.
     #[arg(short, long, default_value = ".")]
@@ -72,8 +96,109 @@ pub struct ExportArgs {
 pub fn run(args: ContextArgs) -> Result<(), EspalError> {
     match args.cmd {
         ContextCommand::Sync(a) => run_sync(a),
+        ContextCommand::Why(a) => run_why(&a),
         ContextCommand::Export(a) => run_export(a),
     }
+}
+
+fn run_why(args: &WhyArgs) -> Result<(), EspalError> {
+    let (path, lines) = parse_target(&args.target);
+    let found = why(&args.dir, Path::new(path), lines, args.limit)?;
+    print!("{}", explain(&found));
+    Ok(())
+}
+
+/// Split `file:12` or `file:12-20` into the file and its lines.
+fn parse_target(target: &str) -> (&str, Option<(usize, usize)>) {
+    let lines = target.rsplit_once(':').and_then(|(path, lines)| {
+        let (first, last) = lines.split_once('-').unwrap_or((lines, lines));
+        Some((path, (first.parse().ok()?, last.parse().ok()?)))
+    });
+    match lines {
+        Some((path, range)) => (path, Some(range)),
+        None => (target, None),
+    }
+}
+
+/// An explanation as text, for people and for agents over MCP.
+pub fn explain(found: &Explanation) -> String {
+    let mut text = found.path.clone();
+    match found.lines {
+        Some((first, last)) if first == last => _ = write!(text, ", line {first}"),
+        Some((first, last)) => _ = write!(text, ", lines {first}-{last}"),
+        None => {}
+    }
+    text.push_str("\n\n");
+
+    if found.uncommitted {
+        text.push_str(if found.changes.is_empty() {
+            "Not committed yet, so there is no history.\n"
+        } else if found.lines.is_some() {
+            "Some of these lines aren't committed yet. This is the history of the rest.\n\n"
+        } else {
+            "It has changes that aren't committed yet.\n\n"
+        });
+    }
+    match &found.template {
+        Some(TemplateOrigin::Unchanged(name)) => {
+            let what = if found.lines.is_some() {
+                "These lines are"
+            } else {
+                "This file is"
+            };
+            _ = writeln!(
+                text,
+                "{what} exactly what the {name} template wrote, so the reason may be in the \
+                 template and not in this history.\n"
+            );
+        }
+        Some(TemplateOrigin::Edited(name)) => {
+            _ = writeln!(
+                text,
+                "The {name} template wrote this file, and the project has changed it since.\n"
+            );
+        }
+        None => {}
+    }
+
+    let hidden = found.total_changes - found.changes.len();
+    for (i, change) in found.changes.iter().enumerate() {
+        if hidden > 0 && i + 1 == found.changes.len() {
+            _ = writeln!(text, "... {hidden} more, use --limit to see them ...\n");
+        }
+        _ = writeln!(
+            text,
+            "{} {}  {}\n    {}",
+            change.short_sha, change.date, change.subject, change.author
+        );
+        let body: Vec<&str> = change.body.lines().collect();
+        for line in body.iter().take(MAX_BODY_LINES) {
+            _ = writeln!(text, "{}", format!("    {line}").trim_end());
+        }
+        if body.len() > MAX_BODY_LINES {
+            _ = writeln!(text, "    ... git show {} has the rest", change.short_sha);
+        }
+        if let Some(note) = &change.note {
+            _ = writeln!(text, "    Note: {note}");
+        }
+        text.push('\n');
+    }
+
+    if !found.related.is_empty() {
+        text.push_str("Often changes together with:\n");
+        for (file, count) in &found.related {
+            _ = writeln!(text, "  {file} ({count} commits)");
+        }
+        text.push('\n');
+    }
+    if found.shallow {
+        text.push_str(
+            "This clone has only part of the history. Run `git fetch --unshallow` for the rest.\n",
+        );
+    }
+    text.truncate(text.trim_end().len());
+    text.push('\n');
+    text
 }
 
 fn run_export(args: ExportArgs) -> Result<(), EspalError> {
@@ -133,7 +258,7 @@ fn run_sync(args: SyncArgs) -> Result<(), EspalError> {
             "  {} {} {}",
             style("•").cyan(),
             style(format!("{count:>3}")).bold(),
-            area.title()
+            area.name
         );
     }
 
@@ -160,4 +285,17 @@ fn run_sync(args: SyncArgs) -> Result<(), EspalError> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targets_can_name_lines() {
+        assert_eq!(parse_target("a/b.py"), ("a/b.py", None));
+        assert_eq!(parse_target("a/b.py:3"), ("a/b.py", Some((3, 3))));
+        assert_eq!(parse_target("a/b.py:3-9"), ("a/b.py", Some((3, 9))));
+        assert_eq!(parse_target(r"C:\x\b.py"), (r"C:\x\b.py", None));
+    }
 }

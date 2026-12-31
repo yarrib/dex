@@ -136,6 +136,16 @@ espal context sync [--dir <path>] [--rebuild] [--limit <n>] [--all]
     default so the graph is code changes and major decisions only; design docs
     (PRD/SPEC/ARCHITECTURE/SCOPE) are kept (they classify as [Decision]). Pass
     --all to include every commit.
+    Commits are grouped by area: `[[context.areas]]` in espal.toml (see §5.1),
+    or the repository's own folders when there are none.
+
+espal context why <file>[:<line>[-<line>]] [--dir <path>] [--limit <n>]
+    Explain a file or lines of it: the commits behind them with their messages
+    (following renames, always including the one that added them), whether the
+    project's template wrote them (from .espal/baseline.json), and, for a whole
+    file, the files that often change in the same commits. Reads git directly,
+    so it needs no synced graph. Line numbers are those of the working file.
+    Also available to agents as the `explain_code` MCP tool.
 
 espal agent-env init [--dir <path>] [--dry-run]
     Generate a reproducible, non-interactive dev environment for coding agents
@@ -219,6 +229,16 @@ cluster_id = "0123-456789-abcdef"
 [profiles.staging]
 workspace_url = "https://staging.cloud.databricks.com"
 cluster_id = "9876-543210-fedcba"
+```
+
+Project memory areas are optional:
+
+```toml
+[[context.areas]]
+name = "Ingestion"
+paths = ["src/shop/ingest"]   # most specific match wins; "." matches everything
+scopes = ["ingest"]           # commit scopes, as in `fix(ingest): ...`
+background = false            # true: only for commits that touch nothing else
 ```
 
 ### 5.2. User Config: `~/.config/espal/config.toml`

@@ -5,7 +5,8 @@
 //! simple. Two `git log` passes mirror the project-memory-engine skill: one for
 //! metadata, one for changed files.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::ContextError;
@@ -51,15 +52,10 @@ pub fn ensure_repo(root: &Path) -> Result<(), ContextError> {
 /// Merge commits are skipped (`--no-merges`); `limit` caps the number of most
 /// recent commits considered (useful for a first run on a large repo).
 pub fn log(root: &Path, limit: Option<usize>) -> Result<Vec<RawCommit>, ContextError> {
-    let meta = run_log(
-        root,
-        limit,
-        &format!("--pretty=format:%H{FS}%an{FS}%ad{FS}%s{FS}%b{RS}"),
-        true,
-    )?;
+    let meta = run_log(root, limit, &record_format(), true)?;
     let files_raw = run_log(root, limit, &format!("--pretty=format:{RS}%H"), false)?;
 
-    let files_by_sha = parse_files(&files_raw);
+    let files_by_sha: HashMap<_, _> = parse_files(&files_raw).into_iter().collect();
 
     let mut commits: Vec<RawCommit> = meta
         .split(RS)
@@ -90,9 +86,19 @@ fn run_log(
     }
     args.push(pretty.into());
 
+    run_git(root, &args)
+}
+
+fn record_format() -> String {
+    format!("--pretty=format:%H{FS}%an{FS}%ad{FS}%s{FS}%b{RS}")
+}
+
+fn run_git<S: AsRef<std::ffi::OsStr>>(root: &Path, args: &[S]) -> Result<String, ContextError> {
     let out = Command::new("git")
         .current_dir(root)
-        .args(&args)
+        // Show accented and other non-ASCII file names as they are.
+        .args(["-c", "core.quotepath=off"])
+        .args(args)
         .output()
         .map_err(|e| ContextError::GitSpawn(e.to_string()))?;
 
@@ -104,7 +110,93 @@ fn run_log(
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn parse_record(rec: &str, files_by_sha: &[(String, Vec<String>)]) -> Option<RawCommit> {
+/// The repository's root folder.
+pub(super) fn toplevel(dir: &Path) -> Result<PathBuf, ContextError> {
+    let out = run_git(dir, &["rev-parse", "--show-toplevel"])?;
+    let path = PathBuf::from(out.trim_end());
+    Ok(path.canonicalize().unwrap_or(path))
+}
+
+/// Whether older history is missing from this clone.
+pub(super) fn is_shallow(root: &Path) -> Result<bool, ContextError> {
+    Ok(run_git(root, &["rev-parse", "--is-shallow-repository"])?.trim() == "true")
+}
+
+/// Every file in the repository today, from its root.
+pub(super) fn tracked_files(root: &Path) -> Result<Vec<String>, ContextError> {
+    let out = run_git(root, &["ls-files", "--full-name", ":/"])?;
+    Ok(out.lines().map(String::from).collect())
+}
+
+/// Commits that changed `path`, newest first, following renames.
+pub(super) fn file_history(root: &Path, path: &str) -> Result<Vec<RawCommit>, ContextError> {
+    history(root, &["--follow", "--", path])
+}
+
+/// Commits that changed lines `first` to `last` of the committed `path`, newest first.
+pub(super) fn line_history(
+    root: &Path,
+    path: &str,
+    first: usize,
+    last: usize,
+) -> Result<Vec<RawCommit>, ContextError> {
+    history(root, &["-s", &format!("-L{first},{last}:{path}")])
+}
+
+fn history(root: &Path, selection: &[&str]) -> Result<Vec<RawCommit>, ContextError> {
+    if run_git(root, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        return Ok(Vec::new());
+    }
+    let format = record_format();
+    let mut args = vec!["log", "--no-merges", "--date=short", &format];
+    args.extend(selection);
+    let none = HashMap::new();
+    Ok(run_git(root, &args)?
+        .split(RS)
+        .filter_map(|rec| parse_record(rec, &none))
+        .collect())
+}
+
+/// The files changed by each of the commits `shas`.
+pub(super) fn changed_files(root: &Path, shas: &[&str]) -> Result<Vec<Vec<String>>, ContextError> {
+    if shas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let format = format!("--pretty=format:{RS}%H");
+    let mut args = vec!["log", "--no-walk", "--name-only", &format];
+    args.extend(shas);
+    Ok(parse_files(&run_git(root, &args)?)
+        .into_iter()
+        .map(|(_, files)| files)
+        .collect())
+}
+
+/// What `path` changes compared to the last commit, with no context lines. A file
+/// that isn't in it yet counts as entirely new.
+pub(super) fn diff_from_head(root: &Path, path: &str) -> Result<String, ContextError> {
+    if run_git(root, &["cat-file", "-e", &format!("HEAD:{path}")]).is_err() {
+        let lines = std::fs::read_to_string(root.join(path)).map_or(0, |t| t.lines().count());
+        return Ok(if lines == 0 {
+            String::new()
+        } else {
+            format!("@@ -0,0 +1,{lines} @@")
+        });
+    }
+    run_git(
+        root,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            "-U0",
+            "HEAD",
+            "--",
+            path,
+        ],
+    )
+}
+
+fn parse_record(rec: &str, files_by_sha: &HashMap<String, Vec<String>>) -> Option<RawCommit> {
     let mut fields = rec.trim_start_matches('\n').splitn(5, FS);
     let sha = fields.next()?.trim().to_string();
     if sha.len() < 7 {
@@ -116,11 +208,7 @@ fn parse_record(rec: &str, files_by_sha: &[(String, Vec<String>)]) -> Option<Raw
     let body = fields.next().unwrap_or_default().trim().to_string();
     let short_sha = sha[..7].to_string();
 
-    let files = files_by_sha
-        .iter()
-        .find(|(s, _)| *s == sha)
-        .map(|(_, f)| f.clone())
-        .unwrap_or_default();
+    let files = files_by_sha.get(&sha).cloned().unwrap_or_default();
 
     Some(RawCommit {
         sha,
@@ -162,10 +250,10 @@ mod tests {
 
     #[test]
     fn parse_record_reads_all_fields() {
-        let files = vec![(
+        let files = HashMap::from([(
             "abcdef1234567890".to_string(),
             vec!["src/main.rs".to_string()],
-        )];
+        )]);
         let rec = format!("abcdef1234567890{FS}Ada{FS}2026-01-02{FS}feat: add thing{FS}body text");
         let c = parse_record(&rec, &files).unwrap();
         assert_eq!(c.short_sha, "abcdef1");

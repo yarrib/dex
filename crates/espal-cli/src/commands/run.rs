@@ -198,6 +198,7 @@ mod tests {
             profiles: HashMap::new(),
             passthrough: HashMap::new(),
             skills: None,
+            context: Default::default(),
         }
     }
 
