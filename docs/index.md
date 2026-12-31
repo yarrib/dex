@@ -62,6 +62,11 @@ manager. The same command runs on a Linux or macOS laptop, in a CI job or in a
 locked-down container. Built-in templates are inside the binary, so generating the
 project files needs no network.
 
+## Try it
+
+Make a project in the [sandbox](sandbox.md), look through its files and download it. There's nothing to
+install.
+
 ## Install
 
 ```bash
