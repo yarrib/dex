@@ -12,10 +12,13 @@
 //! conventional-commit classification, co-change analysis, indexing) with no
 //! AI in the loop. The skill layers semantic enrichment on top.
 //!
-//! Tuned for espal's repository structure (see [`FunctionalArea`]).
+//! Commits are grouped by the parts of the codebase they touch (see [`Areas`]).
+//! [`why`] answers the narrower question of why one file or line is as it is.
 
+pub mod areas;
 pub mod git;
 pub mod render;
+pub mod why;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,9 +26,12 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::config::load_project_config;
 use crate::error::EspalError;
 
+pub use areas::{Area, AreaConfig, Areas, ContextConfig};
 pub use git::RawCommit;
+pub use why::{Change, Explanation, TemplateOrigin, why};
 
 /// Classification of a commit's role in the project's evolution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,108 +66,6 @@ impl NodeClass {
             NodeClass::Evolution => "#evolution",
             NodeClass::Stability => "#stability",
             NodeClass::Dependency => "#dependency",
-        }
-    }
-}
-
-/// Functional areas of the espal codebase. Order is the reading order used in the
-/// index; it doubles as the tie-breaker when a commit spans several areas
-/// (lower = more foundational wins).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum FunctionalArea {
-    Foundation,
-    TemplateEngine,
-    Scaffolding,
-    Cli,
-    SkillsTraits,
-    McpAi,
-    Templates,
-    DocsCiRelease,
-}
-
-impl FunctionalArea {
-    /// All areas in index/reading order.
-    pub const ALL: [FunctionalArea; 8] = [
-        FunctionalArea::Foundation,
-        FunctionalArea::TemplateEngine,
-        FunctionalArea::Scaffolding,
-        FunctionalArea::Cli,
-        FunctionalArea::SkillsTraits,
-        FunctionalArea::McpAi,
-        FunctionalArea::Templates,
-        FunctionalArea::DocsCiRelease,
-    ];
-
-    /// Human-readable title used as the index section heading.
-    #[must_use]
-    pub fn title(self) -> &'static str {
-        match self {
-            FunctionalArea::Foundation => "Foundation & Architecture",
-            FunctionalArea::TemplateEngine => "Template Engine & Rendering",
-            FunctionalArea::Scaffolding => "Scaffolding & Project Generation",
-            FunctionalArea::Cli => "CLI & Interfaces",
-            FunctionalArea::SkillsTraits => "Skills, Traits & Extensibility",
-            FunctionalArea::McpAi => "MCP & AI Integration",
-            FunctionalArea::Templates => "Templates & Built-in Content",
-            FunctionalArea::DocsCiRelease => "Docs, CI & Release",
-        }
-    }
-
-    /// Distinct color (hex) for this area, used by the interactive graph view.
-    /// Chosen to stay legible on both the light and dark mdBook themes.
-    #[must_use]
-    pub fn color(self) -> &'static str {
-        match self {
-            FunctionalArea::Foundation => "#e6194b",
-            FunctionalArea::TemplateEngine => "#3cb44b",
-            FunctionalArea::Scaffolding => "#4363d8",
-            FunctionalArea::Cli => "#f58231",
-            FunctionalArea::SkillsTraits => "#911eb4",
-            FunctionalArea::McpAi => "#22b8cf",
-            FunctionalArea::Templates => "#f032e6",
-            FunctionalArea::DocsCiRelease => "#9a6324",
-        }
-    }
-
-    /// Map a single repo-relative path to its functional area.
-    #[must_use]
-    pub fn of_path(path: &str) -> FunctionalArea {
-        let p = crate::compat::current_crate_path(&path.replace('\\', "/"));
-        if p.starts_with("crates/espal-core/src/template") {
-            FunctionalArea::TemplateEngine
-        } else if p.starts_with("crates/espal-core/src/scaffold")
-            || p.starts_with("crates/espal-core/src/apply_trait")
-            || p.starts_with("crates/espal-core/src/context_map")
-            || p.starts_with("crates/espal-core/src/context_graph")
-        {
-            FunctionalArea::Scaffolding
-        } else if p.starts_with("crates/espal-core/src/mcp") {
-            FunctionalArea::McpAi
-        } else if p.starts_with("crates/espal-core/src/skills")
-            || p.starts_with("crates/espal-core/src/traits")
-            || p.starts_with("skills/")
-            || p.starts_with("traits/")
-        {
-            FunctionalArea::SkillsTraits
-        } else if p.starts_with("crates/espal-cli")
-            || p.starts_with("crates/espal-py")
-            || p.starts_with("webapp/")
-        {
-            FunctionalArea::Cli
-        } else if p.starts_with("templates/") {
-            FunctionalArea::Templates
-        } else if p.starts_with("docs/")
-            || p.starts_with(".github/")
-            || p.starts_with("scripts/")
-            || p.starts_with(".context/")
-            || p == "install.sh"
-            || p == "book.toml"
-            || p == "cliff.toml"
-        {
-            FunctionalArea::DocsCiRelease
-        } else {
-            // Cargo.toml, Cargo.lock, lib.rs, config.rs, error.rs, README, etc.
-            FunctionalArea::Foundation
         }
     }
 }
@@ -206,7 +110,7 @@ pub struct Edge {
 pub struct Node {
     pub commit: RawCommit,
     pub class: NodeClass,
-    pub area: FunctionalArea,
+    pub area: Area,
     pub slug: String,
     /// Filename stem: `<short_sha>-<slug>`.
     pub stem: String,
@@ -241,8 +145,8 @@ pub struct SyncReport {
     /// Node files newly written this run (skipped if already present).
     pub nodes_written: usize,
     pub manual_written: bool,
-    /// Node count per area, in [`FunctionalArea::ALL`] order.
-    pub area_counts: Vec<(FunctionalArea, usize)>,
+    /// Node count for each area that has any, in reading order.
+    pub area_counts: Vec<(Area, usize)>,
 }
 
 /// Build or refresh the project-memory graph rooted at `root`.
@@ -254,13 +158,24 @@ pub fn sync(root: &Path, opts: &SyncOptions) -> Result<SyncReport, EspalError> {
     git::ensure_repo(root)?;
     let commits = git::log(root, opts.limit)?;
     let commits = filter_commits(commits, opts.include_all);
-    let nodes = build_nodes(&commits);
+    let areas = load_areas(root, &commits)?;
+    let nodes = build_nodes(&commits, &areas);
 
     let wiki_dir = root.join(".context").join("wiki");
     let manual_path = root.join(".context").join("USER_MANUAL.md");
     let index_path = wiki_dir.join("INDEX.md");
 
-    render::write_graph(&wiki_dir, &manual_path, &index_path, &nodes, opts)
+    render::write_graph(&wiki_dir, &manual_path, &index_path, &nodes, &areas, opts)
+}
+
+fn load_areas(root: &Path, commits: &[RawCommit]) -> Result<Areas, EspalError> {
+    let path = crate::compat::project_config_path(root);
+    let config = if path.is_file() {
+        load_project_config(&path)?.context
+    } else {
+        ContextConfig::default()
+    };
+    Ok(Areas::new(&config, commits, &git::tracked_files(root)?))
 }
 
 /// Options controlling an mdBook export.
@@ -294,19 +209,20 @@ pub fn export(root: &Path, opts: &ExportOptions) -> Result<ExportReport, EspalEr
     git::ensure_repo(root)?;
     let commits = git::log(root, None)?;
     let commits = filter_commits(commits, opts.include_all);
-    let nodes = build_nodes(&commits);
+    let areas = load_areas(root, &commits)?;
+    let nodes = build_nodes(&commits, &areas);
 
     let wiki_dir = root.join(".context").join("wiki");
     let manual_path = root.join(".context").join("USER_MANUAL.md");
 
-    render::write_export(&wiki_dir, &manual_path, &nodes, opts)
+    render::write_export(&wiki_dir, &manual_path, &nodes, &areas, opts)
 }
 
 /// Turn raw commits into classified, edge-stitched nodes.
 ///
 /// Exposed for testing; `sync` is the normal entry point.
 #[must_use]
-pub fn build_nodes(commits: &[RawCommit]) -> Vec<Node> {
+pub fn build_nodes(commits: &[RawCommit], areas: &Areas) -> Vec<Node> {
     // First pass: classify and assign areas. Slugs must be unique.
     let mut used_stems: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut nodes: Vec<Node> = Vec::with_capacity(commits.len());
@@ -314,12 +230,7 @@ pub fn build_nodes(commits: &[RawCommit]) -> Vec<Node> {
     for c in commits {
         let signal_files: Vec<String> = c.files.iter().filter(|f| !is_noise(f)).cloned().collect();
         let class = classify(c, &signal_files);
-        // Prefer the commit scope for area (e.g. `feat(mcp)` → MCP & AI); fall
-        // back to file-majority when there's no scope or it isn't an area.
-        let area = scope_of(&c.subject)
-            .as_deref()
-            .and_then(area_from_scope)
-            .unwrap_or_else(|| area_of(&signal_files));
+        let area = areas.of_commit(scope_of(&c.subject).as_deref(), &signal_files);
         let mut stem = format!("{}-{}", c.short_sha, slugify(&c.subject));
         // Guard against the (rare) duplicate stem.
         while !used_stems.insert(stem.clone()) {
@@ -362,24 +273,6 @@ fn scope_of(subject: &str) -> Option<String> {
         .captures(subject)
         .and_then(|caps| caps.name("scope"))
         .map(|m| m.as_str().to_ascii_lowercase())
-}
-
-/// Map a conventional-commit scope to a functional area when it names one
-/// directly — a far stronger signal than file-majority for scoped commits.
-fn area_from_scope(scope: &str) -> Option<FunctionalArea> {
-    match scope {
-        "mcp" => Some(FunctionalArea::McpAi),
-        "cli" => Some(FunctionalArea::Cli),
-        "scaffold" | "context-map" | "context_map" | "trait" => Some(FunctionalArea::Scaffolding),
-        "template" | "engine" | "render" => Some(FunctionalArea::TemplateEngine),
-        "templates" | "agent" => Some(FunctionalArea::Templates),
-        "skills" | "traits" => Some(FunctionalArea::SkillsTraits),
-        "config" | "core" => Some(FunctionalArea::Foundation),
-        "devcontainer" | "ci" | "release" | "deps" | "build" | "docs" => {
-            Some(FunctionalArea::DocsCiRelease)
-        }
-        _ => None,
-    }
 }
 
 /// Classify a commit using its conventional-commit prefix, breaking-change
@@ -450,22 +343,6 @@ fn loose_keyword(subject: &str) -> Option<NodeClass> {
     }
 }
 
-fn area_of(signal_files: &[String]) -> FunctionalArea {
-    if signal_files.is_empty() {
-        return FunctionalArea::Foundation;
-    }
-    // Count files per area, then pick the busiest (ties → most foundational).
-    let mut counts: BTreeMap<FunctionalArea, usize> = BTreeMap::new();
-    for f in signal_files {
-        *counts.entry(FunctionalArea::of_path(f)).or_insert(0) += 1;
-    }
-    counts
-        .into_iter()
-        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
-        .map(|(area, _)| area)
-        .unwrap_or(FunctionalArea::Foundation)
-}
-
 // --- Edge stitching ---------------------------------------------------------
 
 fn stitch_edges(nodes: &mut [Node]) {
@@ -487,7 +364,7 @@ fn stitch_edges(nodes: &mut [Node]) {
             .iter()
             .filter(|f| !is_hub(f))
             .collect();
-        let cur_area = nodes[i].area;
+        let cur_area = nodes[i].area.clone();
         let cur_class = nodes[i].class;
 
         // co-occurrence: prior nodes sharing the most non-hub files (top 3).
@@ -525,7 +402,7 @@ fn stitch_edges(nodes: &mut [Node]) {
                 &mut edges,
                 EdgeKind::InfluencedBy,
                 &nodes[j].stem,
-                Some(nodes[j].area.title().to_string()),
+                Some(nodes[j].area.name.clone()),
             );
         }
 
@@ -608,8 +485,15 @@ fn is_noise(path: &str) -> bool {
         || p.contains("node_modules/")
         || p.starts_with(".venv/")
         || p.starts_with("webapp/dist")
-        || p.ends_with("Cargo.lock")
-        || p == "uv.lock"
+        || [
+            "Cargo.lock",
+            "uv.lock",
+            "poetry.lock",
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+        ]
+        .contains(&p.rsplit('/').next().unwrap_or(&p))
 }
 
 /// Keep only *substantive* commits unless `include_all` is set: code changes
@@ -639,9 +523,18 @@ fn is_design_doc(path: &str) -> bool {
     if !p.starts_with("docs/") || !p.ends_with(".md") {
         return false;
     }
-    ["spec", "architecture", "scope", "prd", "design"]
-        .iter()
-        .any(|kw| p.contains(kw))
+    [
+        "spec",
+        "architecture",
+        "scope",
+        "prd",
+        "design",
+        "/adr",
+        "/rfc",
+        "/decisions/",
+    ]
+    .iter()
+    .any(|kw| p.contains(kw))
 }
 
 /// Turn a commit subject into a filesystem-friendly slug, dropping the
@@ -738,24 +631,9 @@ mod tests {
     }
 
     #[test]
-    fn area_picks_the_busiest() {
-        let files = vec![
-            "crates/espal-cli/src/main.rs".to_string(),
-            "crates/espal-cli/src/commands/init.rs".to_string(),
-            "docs/SPEC.md".to_string(),
-        ];
-        assert_eq!(area_of(&files), FunctionalArea::Cli);
-    }
-
-    #[test]
-    fn scope_drives_area() {
+    fn reads_the_scope() {
         assert_eq!(scope_of("feat(mcp): add serve"), Some("mcp".to_string()));
-        assert_eq!(area_from_scope("mcp"), Some(FunctionalArea::McpAi));
-        assert_eq!(
-            area_from_scope("scaffold"),
-            Some(FunctionalArea::Scaffolding)
-        );
-        assert_eq!(area_from_scope("nonsense"), None);
+        assert_eq!(scope_of("feat: add serve"), None);
     }
 
     #[test]
@@ -769,14 +647,6 @@ mod tests {
             Some(NodeClass::Evolution)
         );
         assert_eq!(loose_keyword("Random subject"), None);
-    }
-
-    #[test]
-    fn area_routes_template_engine() {
-        assert_eq!(
-            FunctionalArea::of_path("crates/espal-core/src/template/engine.rs"),
-            FunctionalArea::TemplateEngine
-        );
     }
 
     #[test]
@@ -800,6 +670,7 @@ mod tests {
     fn noise_is_filtered() {
         assert!(is_noise("target/debug/foo"));
         assert!(is_noise("Cargo.lock"));
+        assert!(is_noise("frontend/package-lock.json"));
         assert!(is_noise("webapp/node_modules/x/y.js"));
         assert!(!is_noise("crates/espal-core/src/lib.rs"));
     }
@@ -868,7 +739,10 @@ mod tests {
                 &["crates/espal-core/src/scaffold.rs"],
             ),
         ];
-        let nodes = build_nodes(&commits);
+        let nodes = build_nodes(
+            &commits,
+            &Areas::new(&ContextConfig::default(), &commits, &[]),
+        );
         // The second (fix) node should reference the first via co-occurrence or modified-by.
         assert!(
             nodes[1]

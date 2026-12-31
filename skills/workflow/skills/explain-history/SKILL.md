@@ -10,17 +10,20 @@ Odd code is often there for a reason. Find the reason before changing it.
 ## Where to look, in order
 
 1. **Written-down reasons.** Comments next to the code, `AGENTS.md`, and any `docs/` folder.
-2. **Project memory.** If `.context/wiki/INDEX.md` exists, search `.context/wiki/` for the file or
+2. **`espal context why <file>:<start>-<end>`**, or the `explain_code` MCP tool. It gives the commits
+   behind those lines, whether the template wrote them, and what usually changes with the file. If
+   neither is available, use the git commands below.
+3. **Project memory.** If `.context/wiki/INDEX.md` exists, search `.context/wiki/` for the file or
    function name and open the notes that match. Each note covers one commit, and lists files that
    tend to change together.
-3. **Git history.**
+4. **Git history**, for what that leaves open.
    - `git log -L <start>,<end>:<file>`: every change to those lines
    - `git log -S '<text>' --oneline`: when some text was added or removed
    - `git log --follow --oneline -- <file>`: the file's history, through renames
    - `git show <commit>`: the full change. What else changed with it is often the best clue.
-4. **The pull request**, if the commit message has a number such as `(#42)`:
+5. **The pull request**, if the commit message has a number such as `(#42)`:
    `gh pr view 42 --comments`. The discussion holds reasons that the code doesn't.
-5. **The template.** `.espal/baseline.json` holds each file as the template wrote it. If the code
+6. **The template.** `.espal/baseline.json` holds each file as the template wrote it. If the code
    is in there, nobody on this project chose it: the reason is in the template. A fix that every
    project needs belongs there too.
 

@@ -47,6 +47,15 @@ pub enum ContextError {
 
     #[error("could not run git — is it installed and on PATH? ({0})")]
     GitSpawn(String),
+
+    #[error("{0} is outside this repository")]
+    OutsideRepo(String),
+
+    #[error("no history for {0} — check the path, or commit the file first")]
+    NoHistory(String),
+
+    #[error("lines {0}-{1} aren't a valid range")]
+    BadLines(usize, usize),
 }
 
 /// Errors related to `espal update` (template re-application).

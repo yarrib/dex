@@ -43,6 +43,12 @@ Edges use Obsidian `[[wikilinks]]`: `influenced-by`, `modified-by`,
 If `espal` is not on PATH, install it (`cargo install --path crates/espal-cli` in
 the Espalier repo, or download a release binary) before running.
 
+Areas come from the project's folders. If they don't match how the team thinks about the code, suggest
+`[[context.areas]]` entries for `espal.toml`, each with a `name`, `paths` and optional commit `scopes`,
+and set `background = true` for docs and CI.
+
+To explain one file or line, use `espal context why <file>:<line>` instead. It needs no graph.
+
 ## Then — semantic enrichment (your value-add)
 
 After the engine runs, review and improve what heuristics miss:

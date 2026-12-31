@@ -14,6 +14,7 @@
 - [Templates](usage/templates.md)
 - [espal agent new](usage/agent.md)
 - [espal agent-env init](usage/agent-env.md)
+- [espal context](usage/context.md)
 - [espal mcp serve](usage/mcp.md)
 
 # Templates

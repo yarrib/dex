@@ -30,8 +30,10 @@ use espal_core::update::{
 };
 use espal_core::{
     EspalError, apply_trait, create_project, existing_files, list_traits, load_trait, plan_trait,
+    why,
 };
 
+use crate::commands::context::explain;
 use crate::commands::init::{render_on_success, resolve_install_targets};
 use crate::commands::skills::install_template_skills;
 
@@ -46,7 +48,8 @@ const INSTRUCTIONS: &str = "Espalier creates projects from templates and keeps t
 Prefer a template over writing project files by hand: call list_templates, then \
 get_template_variables, then scaffold_project. Ask the user about values you can't work out. \
 In a project with an espal.toml, call get_project first. To bring in template changes, call \
-preview_update, show the user, then apply_update.";
+preview_update, show the user, then apply_update. Before changing code that looks odd, call \
+explain_code to find out why it is there.";
 
 pub fn serve() -> Result<(), EspalError> {
     // Fetching a private template repo must fail, not wait for a password on a
@@ -286,6 +289,21 @@ fn tools() -> Value {
                 "required": ["dir", "trait"]
             },
             "annotations": adds
+        },
+        {
+            "name": "explain_code",
+            "description": "Find out why a file, or lines of it, are the way they are: the commits behind them with their reasons, whether the project's template wrote them, and which files usually change with them. Works in any git repository. Call this before changing or removing code that looks odd or redundant.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "dir": { "type": "string", "description": "Any folder in the repository. Use an absolute path." },
+                    "path": { "type": "string", "description": "The file, relative to dir or absolute" },
+                    "start_line": { "type": "integer", "minimum": 1, "description": "First line, in the file as it is now. Leave out for the whole file." },
+                    "end_line": { "type": "integer", "minimum": 1, "description": "Last line. Default: start_line." }
+                },
+                "required": ["dir", "path"]
+            },
+            "annotations": reads
         }
     ])
 }
@@ -315,6 +333,7 @@ fn call_tool(params: &Value) -> Result<Value, String> {
         "apply_update" => tool_apply_update(args),
         "list_traits" => tool_list_traits(),
         "add_trait" => tool_add_trait(args),
+        "explain_code" => tool_explain_code(args),
         _ => return Err(format!("Unknown tool: {name}")),
     };
 
@@ -340,6 +359,17 @@ impl<'a> ToolArgs<'a> {
     fn required(self, name: &str) -> Result<&'a str, EspalError> {
         self.text(name)
             .ok_or_else(|| invalid(format!("missing required argument: {name}")))
+    }
+
+    fn line(self, name: &str) -> Result<Option<usize>, EspalError> {
+        match self.0.get(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .map(Some)
+                .ok_or_else(|| invalid(format!("{name} should be a line number"))),
+        }
     }
 
     fn flag(self, name: &str) -> bool {
@@ -375,6 +405,20 @@ impl<'a> ToolArgs<'a> {
 
 fn invalid(message: String) -> EspalError {
     EspalError::Config(ConfigError::Invalid(message))
+}
+
+// --- Explaining code ---
+
+fn tool_explain_code(args: ToolArgs) -> Result<String, EspalError> {
+    let start = args.line("start_line")?;
+    let end = args.line("end_line")?;
+    if start.is_none() && end.is_some() {
+        return Err(invalid("end_line needs a start_line".into()));
+    }
+    let lines = start.map(|first| (first, end.unwrap_or(first)));
+    let path = Path::new(args.required("path")?);
+    let found = why(&args.project_dir()?, path, lines, 10)?;
+    Ok(explain(&found))
 }
 
 // --- Creating projects ---

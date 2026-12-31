@@ -604,6 +604,7 @@ fn mcp_tools_list_returns_all_tools() {
         "apply_update",
         "list_traits",
         "add_trait",
+        "explain_code",
     ] {
         assert!(names.contains(&expected), "missing tool: {expected}");
     }
@@ -1227,7 +1228,7 @@ fn context_sync_builds_graph_in_git_repo() {
 
     let index = std::fs::read_to_string(wiki.join("INDEX.md")).unwrap();
     assert!(index.contains("Project Memory"));
-    assert!(index.contains("CLI & Interfaces"));
+    assert!(index.contains("crates/espal-cli/"));
 }
 
 #[test]
@@ -2852,4 +2853,142 @@ fn setup_without_a_terminal_needs_an_agent() {
         .write_stdin("")
         .assert()
         .failure();
+}
+
+// --- espal context ---
+
+/// A repository where `src/load.py` has two commits, the second one with a reason.
+fn repo_with_history() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |file: &str, text: &str| {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    git(dir.path(), &["init", "-q"]);
+    write("src/load.py", "read()\nwrite()\n");
+    write("resources/job.yml", "a: 1\n");
+    commit_all(dir.path(), "feat: load events");
+    write("src/load.py", "read()\ndedupe()\nwrite()\n");
+    write("resources/job.yml", "a: 2\n");
+    commit_all(
+        dir.path(),
+        "fix: drop repeats\n\nThe source resends events after a timeout.",
+    );
+    dir
+}
+
+#[test]
+fn context_why_gives_the_reason_for_a_line() {
+    let repo = repo_with_history();
+    // An uncommitted line above must not shift the answer.
+    std::fs::write(
+        repo.path().join("src/load.py"),
+        "import x\nread()\ndedupe()\nwrite()\n",
+    )
+    .unwrap();
+    let why = |target: &str| {
+        let out = espal()
+            .current_dir(repo.path())
+            .args(["context", "why", target])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    let line = why("src/load.py:3");
+    assert!(line.contains("fix: drop repeats"), "{line}");
+    assert!(line.contains("resends events after a timeout"), "{line}");
+    assert!(!line.contains("feat: load events"), "{line}");
+    assert!(why("src/load.py:1").contains("Not committed yet"));
+
+    let file = why("src/load.py");
+    assert!(file.contains("feat: load events"), "{file}");
+    assert!(file.contains("resources/job.yml (2 commits)"), "{file}");
+    assert!(file.contains("aren't committed yet"), "{file}");
+}
+
+#[test]
+fn context_why_refuses_what_it_cannot_explain() {
+    let repo = repo_with_history();
+    for (target, message) in [
+        ("missing.py", "no history for missing.py"),
+        ("../elsewhere.py", "outside this repository"),
+        ("src/load.py:3-1", "aren't a valid range"),
+        ("src/load.py:90", "git command failed"),
+    ] {
+        let out = espal()
+            .current_dir(repo.path())
+            .args(["context", "why", target])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && error.contains(message), "{error}");
+    }
+}
+
+#[test]
+fn explain_code_says_when_the_template_wrote_it() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("proj");
+    let args = serde_json::json!({
+        "template": "dabs-package", "dir": dir,
+        "variables": { "project_name": "proj" }
+    });
+    mcp_tool(home.path(), "scaffold_project", args).unwrap();
+    git(&dir, &["init", "-q"]);
+    commit_all(&dir, "feat: start");
+
+    let explain = |extra: serde_json::Value| {
+        let mut args = serde_json::json!({ "dir": dir, "path": "pyproject.toml" });
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        mcp_tool(home.path(), "explain_code", args)
+    };
+    let whole = explain(serde_json::json!({})).unwrap();
+    assert!(
+        whole.contains("exactly what the dabs-package template wrote"),
+        "{whole}"
+    );
+
+    let mut text = std::fs::read_to_string(dir.join("pyproject.toml")).unwrap();
+    text.push_str("# our own addition\n");
+    std::fs::write(dir.join("pyproject.toml"), &text).unwrap();
+    commit_all(&dir, "chore: note");
+    assert!(
+        explain(serde_json::json!({}))
+            .unwrap()
+            .contains("changed it since")
+    );
+    let last = text.lines().count();
+    let ours = explain(serde_json::json!({ "start_line": last })).unwrap();
+    assert!(!ours.contains("template"), "{ours}");
+    assert!(ours.contains("chore: note"), "{ours}");
+
+    assert!(explain(serde_json::json!({ "end_line": 2 })).is_err());
+}
+
+#[test]
+fn context_sync_groups_by_the_projects_own_areas() {
+    let repo = repo_with_history();
+    let index = || {
+        espal()
+            .args(["context", "sync", "--dir"])
+            .arg(repo.path())
+            .assert()
+            .success();
+        std::fs::read_to_string(repo.path().join(".context/wiki/INDEX.md")).unwrap()
+    };
+    let detected = index();
+    assert!(detected.contains("### 1. resources/"), "{detected}");
+    assert!(!detected.contains("Template Engine"), "{detected}");
+
+    std::fs::write(
+        repo.path().join("espal.toml"),
+        "[project]\nname = \"p\"\n[[context.areas]]\nname = \"Ingestion\"\npaths = [\"src\", \"resources\"]\n",
+    )
+    .unwrap();
+    assert!(index().contains("### 1. Ingestion"));
 }

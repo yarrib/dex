@@ -74,14 +74,6 @@ pub(crate) fn align_renamed_config<V>(
     }
 }
 
-/// Map a repo path from this project's own history to its current name.
-pub(crate) fn current_crate_path(path: &str) -> String {
-    match path.strip_prefix("crates/dex-") {
-        Some(rest) => format!("crates/espal-{rest}"),
-        None => path.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

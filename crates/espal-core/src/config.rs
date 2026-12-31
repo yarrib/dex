@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::compat;
+use crate::context_graph::ContextConfig;
 use crate::error::{ConfigError, EspalError};
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,10 @@ pub struct ProjectConfig {
 
     #[serde(default)]
     pub skills: Option<ProjectSkillsConfig>,
+
+    /// How `espal context` groups the project's history.
+    #[serde(default)]
+    pub context: ContextConfig,
 }
 
 /// Skill configuration from `[skills]` in `espal.toml`.

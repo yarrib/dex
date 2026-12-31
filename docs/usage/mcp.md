@@ -28,6 +28,7 @@ projects, listing templates, and creating agents without leaving the chat interf
 | `apply_update` | Brings template changes in, keeping local edits |
 | `list_traits` | Lists features you can add, such as CI, Docker and scheduled updates |
 | `add_trait` | Adds one to a project, or previews it |
+| `explain_code` | Finds out [why a file or line is the way it is](context.md), in any git repository |
 
 A project your agent creates is the same as one from `espal init`. It uses the same
 [team templates](../extending.md) and saved standards.
