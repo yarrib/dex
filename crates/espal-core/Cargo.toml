@@ -1,6 +1,6 @@
 [package]
 name = "espal-core"
-version = "0.10.0"
+version = "0.11.0"
 description = "Core library for espal — template engine, config, scaffolding"
 edition.workspace = true
 license.workspace = true
