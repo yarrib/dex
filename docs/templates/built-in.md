@@ -1,6 +1,7 @@
 # Built-in Templates
 
 Espalier ships a family of built-in templates, embedded in the binary at compile time. All support `--no-prompt` for CI/scripting use.
+Try any of them in the [sandbox](../sandbox.md) without installing anything.
 
 ## Choosing a template
 

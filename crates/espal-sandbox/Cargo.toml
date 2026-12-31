@@ -1,0 +1,17 @@
+[package]
+name = "espal-sandbox"
+version = "0.0.0"
+description = "Creates projects in the browser, for the docs sandbox"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+espal-core = { workspace = true }
+minijinja = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

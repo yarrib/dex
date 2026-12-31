@@ -34,6 +34,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
 
       - name: Generate changelog
         run: git-cliff --output docs/changelog.md
@@ -47,6 +49,9 @@ jobs:
         run: |
           ./target/release/espal context sync
           ./target/release/espal context export
+
+      - name: Build sandbox
+        run: scripts/build-sandbox.sh
 
       - name: Build docs
         run: mdbook build

@@ -28,6 +28,7 @@ cargo build
 ```
 crates/espal-core/    Rust library — all business logic, no UI
 crates/espal-cli/     Rust binary — clap CLI, dialoguer prompts, console output
+crates/espal-sandbox/ Creates projects in the browser, for the docs sandbox (not released)
 templates/          Built-in Jinja2 templates, embedded at compile time
 ```
 

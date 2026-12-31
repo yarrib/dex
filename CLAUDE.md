@@ -39,6 +39,7 @@ cargo fmt --check                # format check
 crates/espal-core/    Rust library. All business logic. No UI, no terminal output.
 crates/espal-cli/     Binary crate. CLI (clap), interactive prompts (dialoguer), terminal output (console).
 crates/espal-py/      PyO3 bindings. Optional thin FFI layer for Python interop (not required).
+crates/espal-sandbox/ Creates projects in the browser (WebAssembly) for docs/sandbox.md. Not released.
 templates/          Built-in templates. Embedded at compile time via include_dir.
 docs/               Specification and architecture documents.
 ```

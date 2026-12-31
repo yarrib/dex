@@ -2,6 +2,7 @@
 
 - [Home](index.md)
 - [Quickstart](quickstart.md)
+- [Sandbox](sandbox.md)
 - [Installation](installation.md)
 
 # Usage

@@ -72,3 +72,23 @@ jobs:
 
       - name: Build and check
         run: scripts/build-macos.sh ${{ matrix.target }}
+
+  # The docs sandbox runs espal-core in the browser. It's deployed from main, so catch
+  # a change that breaks its build here.
+  docs-sandbox:
+    name: Docs sandbox build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-wasip1
+
+      - name: Build
+        run: scripts/build-sandbox.sh
+
+      - name: Create a project with it
+        run: node scripts/test-sandbox.mjs
