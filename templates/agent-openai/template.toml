@@ -1,7 +1,7 @@
 [template]
 name = "agent-openai"
 description = "AI agent — OpenAI SDK (or any OpenAI-compatible endpoint), MLflow tracing, Databricks Asset Bundle deployment"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -108,7 +108,7 @@ default = true
 required = false
 
 [skills]
-packs = ["default", "agent-dev"]
+packs = ["default", "agent-dev", "workflow"]
 
 [[files]]
 src = ".mcp.json.j2"

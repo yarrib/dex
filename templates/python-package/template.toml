@@ -42,3 +42,6 @@ overwrite = false
 [[files]]
 src = "espal.toml.j2"
 overwrite = false
+
+[skills]
+packs = ["workflow"]

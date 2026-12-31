@@ -82,7 +82,10 @@ espal setup [claude|copilot|cursor|codex ...] [--all] [--user] [--dir <path>]
     prints commands for settings that Claude Code and VS Code manage
     themselves. All changes are planned before any file is written. An existing
     espal entry is kept unless --command is given. Omit agents for a picker;
-    without a terminal, agents or --all are required.
+    without a terminal, agents or --all are required. In an Espalier project it
+    also installs the `workflow` skills, and `databricks` if there is a
+    databricks.yml. There it offers to run `databricks aitools install` too,
+    or prints the command when it can't ask.
 
 espal mcp serve
     Start the MCP server for AI agent integration.
@@ -509,6 +512,7 @@ API (gated on the `ai_tools` multi-select variable):
 - `.cursor/rules/*.mdc`
 - `.github/copilot-instructions.md`
 - `.ai-skills/commands/*.md`, `.ai-skills/agents/*.md`
+- `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md`
 
 ### 8.4. Framework Differences
 
@@ -661,7 +665,7 @@ version     = "1.0.0"
 
 [[skills]]
 name        = "deploy"
-type        = "command"   # "command" | "agent"
+type        = "command"   # "command" | "agent" | "skill"
 file        = "commands/deploy.md"
 description = "Deploy to production"
 ```
@@ -676,6 +680,9 @@ Skills are installed into tool-specific directories:
 | `cursor`  | `.cursor/rules/<name>.mdc`      | `.cursor/rules/<name>.mdc`      |
 | `copilot` | `.github/copilot-instructions.md` (appended)  | same          |
 | `generic` | `.ai-skills/commands/<name>.md` | `.ai-skills/agents/<name>.md`   |
+
+Native skills (`type = "skill"`) go to `.claude/skills/<name>/SKILL.md` for `claude`. The other
+targets share one copy in `.agents/skills/<name>/SKILL.md`, which Copilot, Cursor and Codex read.
 
 ### 9.4. Configuration
 
@@ -708,15 +715,19 @@ packs = ["my-org"]   # suggested packs — shown as hint after espal init
 
 ### 9.5. Built-in Packs
 
-Espalier ships two built-in skill packs embedded in the binary:
+Espalier ships built-in skill packs embedded in the binary:
 
 **`default`** — General-purpose development skills:
 - Commands: `build`, `test`, `lint`, `review-pr`, `commit`
 - Agents: `architect`, `code-reviewer`, `common-sense`
 
-**`databricks`** — Databricks workflow skills:
-- Commands: `deploy-bundle`, `run-job`
-- Agents: `data-engineer`, `platform-engineer`
+**`workflow`** — Working in an Espalier project (installed by every template):
+- Skills: `ship-change`, `update-from-template`, `explain-history`
+
+**`databricks`** — Setting a project up on Databricks (installed by the Databricks templates):
+- Skills: `first-deploy`
+
+For Databricks itself, use its own skills: `databricks aitools install`.
 
 **`agent-dev`** — AI-agent development skills (suggested by the `agent-*`
 templates alongside `default`):

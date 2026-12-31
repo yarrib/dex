@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::{EspalError, SkillError};
-use crate::skills::manifest::SkillType;
+use crate::skills::manifest::{SkillSpec, SkillType};
 use crate::skills::registry::SkillPack;
 
 /// Where to install skills.
@@ -11,11 +11,12 @@ use crate::skills::registry::SkillPack;
 pub enum InstallTarget {
     /// Claude Code: `.claude/commands/` and `.claude/agents/`
     Claude,
-    /// Cursor: `.cursor/rules/<name>.mdc` with YAML frontmatter
+    /// Cursor: `.cursor/rules/<name>.mdc` with YAML frontmatter; skills in `.agents/skills/`
     Cursor,
-    /// GitHub Copilot: `.github/copilot-instructions.md` (appended sections)
+    /// GitHub Copilot: `.github/copilot-instructions.md` (appended sections); skills in
+    /// `.agents/skills/`
     Copilot,
-    /// Generic: `.ai-skills/commands/` and `.ai-skills/agents/`
+    /// Generic: `.ai-skills/commands/` and `.ai-skills/agents/`; skills in `.agents/skills/`
     Generic,
 }
 
@@ -77,17 +78,55 @@ pub fn install_skills(
             }
             InstallTarget::Cursor => {
                 install_cursor(pack, project_dir, &mut files_written)?;
+                install_shared_skills(pack, project_dir, &mut files_written)?;
             }
             InstallTarget::Copilot => {
                 install_copilot(pack, project_dir, &mut files_written)?;
+                install_shared_skills(pack, project_dir, &mut files_written)?;
             }
             InstallTarget::Generic => {
                 install_generic(pack, project_dir, &mut files_written)?;
+                install_shared_skills(pack, project_dir, &mut files_written)?;
             }
         }
     }
 
     Ok(InstallResult { files_written })
+}
+
+/// Install native Agent Skills into `.agents/skills/`, the shared folder that Copilot,
+/// Cursor, Codex and others read. Written once however many of them are targets.
+fn install_shared_skills(
+    pack: &SkillPack,
+    project_dir: &Path,
+    written: &mut Vec<PathBuf>,
+) -> Result<(), EspalError> {
+    for skill in &pack.manifest.skills {
+        if skill.skill_type != SkillType::Skill {
+            continue;
+        }
+        let Some(content) = pack.files.get(&skill.file) else {
+            continue;
+        };
+        let dest = project_dir
+            .join(".agents/skills")
+            .join(&skill.name)
+            .join("SKILL.md");
+        if !written.contains(&dest) {
+            write_file(&dest, content)?;
+            written.push(dest);
+        }
+    }
+    Ok(())
+}
+
+/// The skills a tool-specific format has to carry: everything but native Agent Skills.
+fn converted_skills(pack: &SkillPack) -> impl Iterator<Item = (&SkillSpec, &String)> {
+    pack.manifest
+        .skills
+        .iter()
+        .filter(|s| s.skill_type != SkillType::Skill)
+        .filter_map(|s| pack.files.get(&s.file).map(|content| (s, content)))
 }
 
 // ---------------------------------------------------------------------------
@@ -128,17 +167,11 @@ fn install_cursor(
 ) -> Result<(), EspalError> {
     let rules_dir = project_dir.join(".cursor/rules");
 
-    for skill in &pack.manifest.skills {
-        let Some(content) = pack.files.get(&skill.file) else {
-            continue;
-        };
-
-        // Cursor .mdc format: YAML frontmatter + markdown body. Strip a native
-        // skill's own SKILL.md frontmatter so we don't emit two blocks.
+    for (skill, content) in converted_skills(pack) {
+        // Cursor .mdc format: YAML frontmatter + markdown body.
         let mdc_content = format!(
             "---\ndescription: {}\n---\n\n{}",
-            skill.description,
-            skill_body(skill, content)
+            skill.description, content
         );
 
         let filename = format!("{}.mdc", skill.name);
@@ -154,20 +187,19 @@ fn install_copilot(
     project_dir: &Path,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), EspalError> {
+    if converted_skills(pack).next().is_none() {
+        return Ok(());
+    }
     let instructions_path = project_dir.join(".github/copilot-instructions.md");
 
     // Build the section to append (or create).
     let mut section = format!("\n## Skills: {}\n\n", pack.manifest.pack.name);
 
-    for skill in &pack.manifest.skills {
-        if let Some(content) = pack.files.get(&skill.file) {
-            section.push_str(&format!(
-                "### {} ({})\n\n{}\n\n",
-                skill.name,
-                skill.skill_type,
-                skill_body(skill, content)
-            ));
-        }
+    for (skill, content) in converted_skills(pack) {
+        section.push_str(&format!(
+            "### {} ({})\n\n{}\n\n",
+            skill.name, skill.skill_type, content
+        ));
     }
 
     // Read existing content (may not exist yet).
@@ -191,11 +223,7 @@ fn install_generic(
     project_dir: &Path,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), EspalError> {
-    for skill in &pack.manifest.skills {
-        let Some(content) = pack.files.get(&skill.file) else {
-            continue;
-        };
-
+    for (skill, content) in converted_skills(pack) {
         let dest = match skill.skill_type {
             SkillType::Command => project_dir
                 .join(".ai-skills/commands")
@@ -203,10 +231,8 @@ fn install_generic(
             SkillType::Agent => project_dir
                 .join(".ai-skills/agents")
                 .join(format!("{}.md", skill.name)),
-            SkillType::Skill => project_dir
-                .join(".ai-skills/skills")
-                .join(&skill.name)
-                .join("SKILL.md"),
+            // Installed into the shared folder instead.
+            SkillType::Skill => continue,
         };
         write_file(&dest, content)?;
         written.push(dest);
@@ -217,27 +243,6 @@ fn install_generic(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/// Body of a skill for targets that wrap it in their own frontmatter/section.
-/// Native Agent Skills carry a `SKILL.md` YAML frontmatter block; strip it so
-/// non-Claude targets don't end up with a doubled or stray frontmatter.
-fn skill_body<'a>(skill: &crate::skills::manifest::SkillSpec, content: &'a str) -> &'a str {
-    if skill.skill_type == SkillType::Skill {
-        strip_frontmatter(content)
-    } else {
-        content
-    }
-}
-
-/// Drop a leading `---\n … \n---\n` YAML frontmatter block, if present.
-fn strip_frontmatter(content: &str) -> &str {
-    if let Some(rest) = content.strip_prefix("---\n")
-        && let Some(end) = rest.find("\n---\n")
-    {
-        return rest[end + "\n---\n".len()..].trim_start();
-    }
-    content
-}
 
 fn write_file(path: &Path, content: &str) -> Result<(), EspalError> {
     if let Some(parent) = path.parent() {
@@ -365,20 +370,15 @@ mod tests {
                 .contains("name: project-memory-engine")
         );
 
-        // Cursor: single frontmatter block (the skill's own is stripped).
-        let mdc = dir.path().join(".cursor/rules/project-memory-engine.mdc");
-        let content = std::fs::read_to_string(&mdc).unwrap();
-        assert!(content.starts_with("---\ndescription: Build the project-memory graph\n---"));
-        assert!(content.contains("# Body"));
+        // Other tools share one copy, and get no converted one.
+        let shared = dir
+            .path()
+            .join(".agents/skills/project-memory-engine/SKILL.md");
+        assert!(shared.exists());
         assert!(
-            !content.contains("name: project-memory-engine"),
-            "inner frontmatter must be stripped"
+            !dir.path()
+                .join(".cursor/rules/project-memory-engine.mdc")
+                .exists()
         );
-    }
-
-    #[test]
-    fn strip_frontmatter_removes_leading_block() {
-        assert_eq!(strip_frontmatter("---\na: b\n---\n\nbody"), "body");
-        assert_eq!(strip_frontmatter("no frontmatter"), "no frontmatter");
     }
 }

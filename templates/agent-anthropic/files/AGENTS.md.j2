@@ -136,7 +136,7 @@ answer outside the options you give it.
 
 ## Skills installed in this project
 
-This project uses the `default` and `agent-dev` skill packs. Skills were
+This project uses the `default`, `agent-dev` and `workflow` skill packs. Skills were
 installed into the following assistant surfaces (per the `ai_tools` variable
 chosen at scaffold time):
 
@@ -158,8 +158,18 @@ To (re-)install, add a target, or pull upstream updates:
 ```bash
 espal skills sync                                    # reproducible from espal.toml
 espal skills init --yes \
-    --packs default,agent-dev --targets cursor     # add a specific target
+    --packs default,agent-dev,workflow --targets cursor     # add a specific target
 ```
+
+### Skills
+
+In `.agents/skills/`, and `.claude/skills/` for Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test a change, deploy it to dev and check that it works |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |
 
 ### Slash commands available to the assistant
 

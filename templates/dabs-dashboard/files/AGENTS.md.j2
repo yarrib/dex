@@ -41,6 +41,18 @@ Without `espal`, run the command listed for the task in `espal.toml`.
 - Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
   never deploy to `prod` unless the user asks for it by name.
 
+## Skills
+
+Step-by-step instructions for common work are in `.agents/skills/`, and in `.claude/skills/` for
+Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test a change, deploy it to dev and check that it works |
+| `first-deploy` | Set up the workspace, catalog and compute, then deploy for the first time |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |
+
 ## Espalier
 
 This project was created from the `dabs-dashboard` template with [Espalier](https://github.com/yarrib/espalier).

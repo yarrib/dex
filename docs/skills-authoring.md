@@ -39,7 +39,7 @@ version     = "1.0.0"
 
 [[skills]]
 name        = "deploy"
-type        = "command"   # "command" | "agent"
+type        = "command"   # "command" | "agent" | "skill"
 file        = "commands/deploy.md"
 description = "Deploy to production"
 
@@ -58,7 +58,7 @@ description = "Platform engineering persona"
 | `pack.description` | string | One-line description shown in `espal skills list`  |
 | `pack.version` | string | SemVer string (e.g. `"1.0.0"`)                     |
 | `skills[].name` | string | Slug used as the installed filename               |
-| `skills[].type` | string | `"command"` or `"agent"`                          |
+| `skills[].type` | string | `"command"`, `"agent"` or `"skill"`                          |
 | `skills[].file` | string | Path relative to the pack root                    |
 | `skills[].description` | string | One-line description                     |
 
@@ -138,6 +138,9 @@ each tool's native format during installation:
 | `cursor`  | `.cursor/rules/<name>.mdc`     | `.cursor/rules/<name>.mdc`        |
 | `copilot` | `.github/copilot-instructions.md` (appended section) | same |
 | `generic` | `.ai-skills/commands/<name>.md` | `.ai-skills/agents/<name>.md`    |
+
+Native skills (`type = "skill"`) go to `.claude/skills/<name>/SKILL.md` for `claude`. The other
+targets share one copy in `.agents/skills/<name>/SKILL.md`, which Copilot, Cursor and Codex read.
 
 ---
 
@@ -260,12 +263,16 @@ scripts and CI environments where you want all developers to have the same skill
 
 ## Reference: built-in packs
 
-Espalier ships two built-in packs:
+Espalier ships these built-in packs:
 
 **`default`** — General-purpose AI development skills:
 - Commands: `build`, `test`, `lint`, `review-pr`, `commit`
 - Agents: `architect`, `code-reviewer`, `common-sense`
 
-**`databricks`** — Databricks workflow skills:
-- Commands: `deploy-bundle`, `run-job`
-- Agents: `data-engineer`, `platform-engineer`
+**`workflow`** — Working in an Espalier project (installed by every template):
+- Skills: `ship-change`, `update-from-template`, `explain-history`
+
+**`databricks`** — Setting a project up on Databricks (installed by the Databricks templates):
+- Skills: `first-deploy`
+
+For Databricks itself, use its own skills: `databricks aitools install`.
