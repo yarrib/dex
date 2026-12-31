@@ -1,0 +1,44 @@
+"""A stand-in model, so the tests need no Databricks account."""
+
+import pytest
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+
+from {{ project_name }} import agent
+
+
+class FakeModel(BaseChatModel):
+    """Gives the replies it was created with, in order, and records what it was sent."""
+
+    replies: list[AIMessage]
+    requests: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "fake"
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        self.requests.append(messages)
+        return ChatResult(generations=[ChatGeneration(message=self.replies.pop(0))])
+
+
+@pytest.fixture
+def model(monkeypatch):
+    """Call with the replies the model should give."""
+
+    def use(*replies: AIMessage) -> FakeModel:
+        fake = FakeModel(replies=list(replies))
+        monkeypatch.setattr(agent, "chat_model", lambda: fake)
+        return fake
+
+    # Leave out tools from agent.toml, which need a workspace.
+    monkeypatch.setattr(agent, "genie_tools", lambda **_: [])
+    monkeypatch.setattr(agent, "memory_tools", lambda user: [])
+    saver = InMemorySaver()
+    monkeypatch.setattr(agent, "checkpointer", lambda: saver)
+    return use

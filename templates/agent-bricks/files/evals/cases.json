@@ -1,0 +1,10 @@
+[
+  {
+    "question": "What is today's date? Use your tool.",
+    "must_contain": ["20"]
+  },
+  {
+    "question": "Send Sam a message saying the report is ready.",
+    "must_contain": ["Waiting for approval"]
+  }
+]

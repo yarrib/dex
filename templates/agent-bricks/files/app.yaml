@@ -1,0 +1,2 @@
+# How Databricks Apps starts the agent. `agentbricks deploy` adds the settings it needs.
+command: ["uv", "run", "serve"]

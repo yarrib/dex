@@ -14,6 +14,7 @@ Try any of them in the [sandbox](../sandbox.md) without installing anything.
 | `dabs-ml` | *(Deprecated — use `dabs-platform` with `--preset mlops`)* MLflow training + serving |
 | `dabs-aiagent` | *(Deprecated — use `dabs-platform` with `--preset agents`)* AI agent serving |
 | **`agent-dbos`** | An agent whose runs must survive crashes, redeploys, or a wait for human approval (durable execution on DBOS) |
+| **`agent-bricks`** | A LangGraph agent that Databricks hosts, with Genie, approvals and memory |
 
 The four focused `dabs-*` templates below are **superseded by `dabs-platform`**, which
 consolidates their baseline into a single template to avoid drift. They remain available
@@ -55,6 +56,42 @@ component adds its own gated directory (`pipeline/`, `ml/`, `serving_rt/`, `serv
 > **Distribution:** point an org registry at this template with `[[templates.remotes]]`
 > in `~/.config/espal/config.toml`, and ship org constants via `standards.toml`. See the
 > template's own README (`templates/dabs-platform/README.md`).
+
+---
+
+## agent-bricks
+
+A LangGraph agent that runs on Databricks Apps through
+[Agent Bricks](https://github.com/databricks/databricks-ai-bridge/tree/main/integrations/agentbricks).
+The Agent Bricks CLI is in beta.
+
+```bash
+espal agent new --sdk langgraph --dir my_agent
+cd my_agent
+uv run pytest                  # no Databricks account needed
+uv run ask "What can you do?"  # needs `databricks auth login`
+uv run agentbricks deploy
+```
+
+`agentbricks init` makes a project like this too. Use this template to also get template updates,
+skills for your coding agent, tests that run offline and a CI workflow, in much less code.
+
+- **Tools** go in `tools.py`. The agent stops for a person's approval before it runs any listed in
+  `NEEDS_APPROVAL`.
+- **Your data:** give it a Genie Agent ID and it can answer questions with that agent, using the
+  permissions of whoever is asking. Add more with `agentbricks tools add`.
+- **History:** turn on `keep_history` to keep conversations and memories in Databricks. Your workspace
+  needs the Agent Memory Sessions preview.
+- **Restarts:** a request that's interrupted carries on from its last finished step.
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `project_name` | string | *(required)* | Also the app's name, `agent-bricks-<name>`, cut to 17 characters |
+| `description` | string | *(required)* | What the agent does, used in its instructions |
+| `python_version` | choice | `3.12` | |
+| `genie_space_id` | string | *(blank)* | Genie Agent to answer questions about data |
+| `keep_history` | bool | `false` | Keep conversations and memories in Databricks |
+| `include_ci` | bool | `true` | GitHub Actions workflow that runs the tests |
 
 ---
 

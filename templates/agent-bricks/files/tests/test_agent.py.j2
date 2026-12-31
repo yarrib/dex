@@ -1,0 +1,84 @@
+"""Tests for the whole agent, over HTTP, with a stand-in model."""
+
+import asyncio
+import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from databricks_agentkit.runtime.store import InMemoryRuntimeStore
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+
+from {{ project_name }} import server
+from {{ project_name }}.tools import NEEDS_APPROVAL, TOOLS
+
+
+def call(tool: str, **args) -> AIMessage:
+    return AIMessage("", tool_calls=[{"name": tool, "args": args, "id": str(uuid.uuid4())}])
+
+
+@pytest.fixture
+def send():
+    """Send one request and return the agent's response."""
+    with TestClient(server.create_app(runtime_store=InMemoryRuntimeStore())) as client:
+
+        def send(request, session: str) -> dict:
+            body = {"id": str(uuid.uuid4()), "session_id": session, "input": request}
+            response = client.post("/api/invocations", json=body)
+            assert response.status_code == 200, response.text
+            return response.json()["output"]
+
+        yield send
+
+
+def says(text: str) -> list[dict]:
+    return [{"role": "user", "content": text}]
+
+
+def test_uses_a_tool_then_answers(model, send):
+    model(call("current_time"), AIMessage("It's Thursday."))
+    result = send(says("What day is it?"), session="a")
+    assert result["status"] == "completed"
+    assert result["output"][-1]["content"] == "It's Thursday."
+
+
+def test_remembers_the_conversation(model, send):
+    fake = model(AIMessage("Hello Sam."), AIMessage("Sam."))
+    send(says("I'm Sam."), session="b")
+    send(says("Who am I?"), session="b")
+    assert "I'm Sam." in [message.content for message in fake.requests[1]]
+
+
+@pytest.mark.parametrize("decision, sent", [("approve", True), ("reject", False)])
+def test_waits_for_approval(model, send, decision, sent):
+    model(call("send_message", recipient="Sam", text="hi"), AIMessage("Done."))
+    session = f"approval-{decision}"
+
+    waiting = send(says("Message Sam"), session)
+    assert waiting["status"] == "interrupted"
+    assert waiting["output"][-1]["value"]["action_requests"][0]["name"] == "send_message"
+
+    result = send({"resume": {"decisions": [{"type": decision}]}}, session)
+    assert result["status"] == "completed"
+    assert ("Sent to Sam: hi" in str(result["output"])) == sent
+
+
+def test_carries_on_after_a_restart(model):
+    """A restart partway through must not run the finished tool again."""
+    context = SimpleNamespace(
+        session_id="restart", invocation_id="1", request_auth=None, emit=AsyncMock()
+    )
+    model(call("current_time"))  # Runs out of replies after the tool, like a crash.
+    with pytest.raises(IndexError):
+        asyncio.run(server.respond(says("What time is it?"), context))
+
+    fake = model(AIMessage("Noon."))
+    result = asyncio.run(server.resume_after_restart(says("What time is it?"), context))
+    assert result["output"][-1]["content"] == "Noon."
+    assert len(fake.requests) == 1
+    assert [item["type"] for item in result["output"]] == ["ai", "tool", "ai"]
+
+
+def test_every_tool_needing_approval_exists():
+    assert NEEDS_APPROVAL <= {tool.name for tool in TOOLS}

@@ -1,0 +1,34 @@
+"""Ask the real agent every question in cases.json and check the answers.
+
+Calls the model, so it needs Databricks sign-in. Run it before and after changing
+system.md, the model or a tool.
+"""
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from {{ project_name }}.agent import ask
+
+
+async def main() -> int:
+    load_dotenv()
+    cases = json.loads((Path(__file__).parent / "cases.json").read_text())
+    failed = 0
+    for case in cases:
+        answer = await ask(case["question"])
+        missing = [text for text in case.get("must_contain", []) if text not in answer]
+        banned = [text for text in case.get("must_not_contain", []) if text in answer]
+        failed += bool(missing or banned)
+        print("FAIL" if missing or banned else "ok  ", case["question"])
+        if missing or banned:
+            print(f"     missing: {missing}  not allowed: {banned}\n     answer: {answer}")
+    print(f"{len(cases) - failed} of {len(cases)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

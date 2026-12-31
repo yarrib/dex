@@ -1,0 +1,32 @@
+[project]
+name = "{{ project_name }}"
+template = "agent-bricks"
+
+# Run these with `espal run <name>`.
+[tasks.test]
+command = "uv run pytest"
+description = "Run the tests"
+
+[tasks.lint]
+command = "uv run ruff check ."
+description = "Check for lint errors"
+
+[tasks.format]
+command = "uv run ruff format ."
+description = "Format the code"
+
+[tasks.dev]
+command = "uv run agentbricks dev"
+description = "Run the agent's API on this computer"
+
+[tasks.evals]
+command = "uv run python evals/run.py"
+description = "Ask the real agent every question in evals/cases.json"
+
+[tasks.validate]
+command = "uv run agentbricks doctor"
+description = "Check the project is set up for Agent Bricks"
+
+[tasks.deploy]
+command = "uv run agentbricks deploy"
+description = "Deploy the agent to Databricks"

@@ -11,7 +11,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 espal="${ESPAL:-$repo_root/target/debug/espal}"
 templates=("$@")
 if [ ${#templates[@]} -eq 0 ]; then
-  templates=(agent-anthropic agent-openai agent-baml agent-pydantic-ai agent-dbos)
+  templates=(agent-anthropic agent-openai agent-baml agent-pydantic-ai agent-dbos agent-bricks)
 fi
 work="$(mktemp -d)"
 if [ "${KEEP:-0}" = 1 ]; then echo "work dir: $work"; else trap 'rm -rf "$work"' EXIT; fi
@@ -46,6 +46,8 @@ for template in "${templates[@]}"; do
       echo "description = \"Answers questions about the team's data\""
       echo 'bad_output = "a \"leaked\" secret"'
       echo 'writes = "the orders table"'
+      echo 'genie_space_id = "0123456789abcdef0123456789abcdef"'
+      echo 'keep_history = true'
       case "$variant" in *sdk=*) sdk="${variant#*sdk=}"; echo "llm_sdk = \"${sdk%%,*}\"" ;; esac
       case "$variant" in *decisions=*) echo "decision_backend = \"${variant#*decisions=}\"" ;; esac
     } > "$work/$name.toml"
@@ -57,7 +59,8 @@ for template in "${templates[@]}"; do
       { [ ! -d baml_src ] || uv run --quiet baml-cli generate >/dev/null; } &&
       uv run --quiet ruff check . &&
       uv run --quiet ruff format --check . &&
-      uv run --quiet pytest -q
+      uv run --quiet pytest -q &&
+      { [ ! -f agent.toml ] || uv run --quiet agentbricks doctor >/dev/null; }
     ); then
       failed+=("$template/$variant")
     fi

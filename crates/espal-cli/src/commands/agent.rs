@@ -85,6 +85,7 @@ pub enum Sdk {
     Openai,
     Baml,
     PydanticAi,
+    Langgraph,
 }
 
 impl Sdk {
@@ -94,6 +95,7 @@ impl Sdk {
             Sdk::Openai => "agent-openai",
             Sdk::Baml => "agent-baml",
             Sdk::PydanticAi => "agent-pydantic-ai",
+            Sdk::Langgraph => "agent-bricks",
         }
     }
 
@@ -103,6 +105,7 @@ impl Sdk {
             Sdk::Openai => "openai — OpenAI SDK (gpt-* or any OpenAI-compatible endpoint)",
             Sdk::Baml => "baml — BAML typed functions (any provider)",
             Sdk::PydanticAi => "pydantic-ai — Pydantic AI (any provider, typed outputs)",
+            Sdk::Langgraph => "langgraph — LangGraph on Databricks Agent Bricks (beta)",
         }
     }
 }
@@ -132,9 +135,11 @@ type TemplateChoice = (&'static str, Vec<(String, String)>);
 fn resolve_template(sdk: Sdk, runtime: Runtime) -> Result<TemplateChoice, EspalError> {
     match (runtime, sdk) {
         (Runtime::Standard, sdk) => Ok((sdk.template_name(), Vec::new())),
-        (Runtime::Durable, Sdk::Baml) => Err(EspalError::Config(ConfigError::Invalid(
-            "--runtime durable supports --sdk anthropic, openai or pydantic-ai (not baml)".into(),
-        ))),
+        (Runtime::Durable, Sdk::Baml | Sdk::Langgraph) => {
+            Err(EspalError::Config(ConfigError::Invalid(
+                "--runtime durable supports --sdk anthropic, openai or pydantic-ai".into(),
+            )))
+        }
         (Runtime::Durable, sdk) => {
             let llm_sdk = match sdk {
                 Sdk::Anthropic => "anthropic",
@@ -163,6 +168,11 @@ fn run_new(args: NewArgs) -> Result<(), EspalError> {
     };
     let (template, mut overrides) = resolve_template(sdk, args.runtime)?;
     if let Some(backend) = args.decisions {
+        if sdk == Sdk::Langgraph {
+            return Err(EspalError::Config(ConfigError::Invalid(
+                "--decisions isn't available with --sdk langgraph".into(),
+            )));
+        }
         overrides.push(("decision_backend".to_string(), backend.as_str().to_string()));
     }
 
@@ -183,7 +193,13 @@ fn run_new(args: NewArgs) -> Result<(), EspalError> {
 
 fn prompt_sdk(runtime: Runtime) -> Result<Sdk, EspalError> {
     let options: Vec<Sdk> = match runtime {
-        Runtime::Standard => vec![Sdk::Anthropic, Sdk::Openai, Sdk::Baml, Sdk::PydanticAi],
+        Runtime::Standard => vec![
+            Sdk::Anthropic,
+            Sdk::Openai,
+            Sdk::Baml,
+            Sdk::PydanticAi,
+            Sdk::Langgraph,
+        ],
         Runtime::Durable => vec![Sdk::Anthropic, Sdk::Openai, Sdk::PydanticAi],
     };
     let labels: Vec<&str> = options.iter().map(|s| s.label()).collect();
@@ -228,7 +244,14 @@ mod tests {
     }
 
     #[test]
-    fn durable_runtime_rejects_baml() {
+    fn langgraph_maps_to_agent_bricks() {
+        let (t, _) = resolve_template(Sdk::Langgraph, Runtime::Standard).unwrap();
+        assert_eq!(t, "agent-bricks");
+    }
+
+    #[test]
+    fn durable_runtime_rejects_baml_and_langgraph() {
         assert!(resolve_template(Sdk::Baml, Runtime::Durable).is_err());
+        assert!(resolve_template(Sdk::Langgraph, Runtime::Durable).is_err());
     }
 }

@@ -1,0 +1,47 @@
+# {{ project_name }}
+
+{{ description }}
+
+A LangGraph agent, hosted by Databricks Agent Bricks.
+
+## Commands
+
+| | |
+|---|---|
+| Set up | `uv sync` |
+| Test, with a stand-in model | `uv run pytest` |
+| Lint and format | `uv run ruff check .` and `uv run ruff format .` |
+| Check the Agent Bricks setup | `uv run agentbricks doctor` |
+| Ask the real agent (costs money) | `uv run ask "<question>"` |
+| Ask it every eval question (costs money) | `uv run python evals/run.py` |
+| Deploy (ask the user first) | `uv run agentbricks deploy --no-wait`, then `uv run agentbricks deployments wait <app-name>` |
+
+## Where things are
+
+- `src/{{ project_name }}/system.md`: the agent's instructions
+- `src/{{ project_name }}/tools.py`: its own tools, and `NEEDS_APPROVAL`
+- `src/{{ project_name }}/agent.py`: puts together the model, instructions and tools
+- `src/{{ project_name }}/server.py`: turns HTTP requests into agent input, and its steps into events
+- `agent.toml`: Databricks tools, storage and tracing. Change it with `agentbricks tools add`,
+  `sessions bind`, `memory bind` and `tracing bind` where you can.
+
+## Rules
+
+- There's no separate dev version. A deploy replaces the app people are using, so ask first.
+- List every tool that changes something in `NEEDS_APPROVAL`.
+- A restart can run the step it interrupted again, so make tools safe to run twice.
+- Never reuse an agent from `build_agent` for another user. Its tools carry one person's permissions.
+- Run the evals before and after changing `system.md`, the model or a tool.
+- `databricks-agentbricks` is in beta. Check `uv run agentbricks <command> --help` before relying on
+  what you remember.
+
+## Skills
+
+Step-by-step instructions for common work are in `.agents/skills/`, and in `.claude/skills/` for
+Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test a change, deploy it and check that it works |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |

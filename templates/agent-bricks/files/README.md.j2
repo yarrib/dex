@@ -1,0 +1,83 @@
+# {{ project_name }}
+
+{{ description }}
+
+A [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) agent on Databricks Agent
+Bricks, made with [Espalier](https://github.com/yarrib/espalier).
+
+## Run it
+
+```bash
+uv sync
+uv run pytest                    # no Databricks account needed
+databricks auth login            # once
+cp .env.example .env             # then set your profile
+uv run ask "What can you do?"
+```
+
+## Deploy it
+
+```bash
+uv run agentbricks deploy
+```
+
+The first deploy takes a few minutes. Then send it a question, using the app name it prints:
+
+```bash
+uv run agentbricks endpoint invoke <app-name> --path /api/invocations \
+  --json '{"id": "'$(uuidgen)'", "session_id": "test", "input": [{"role": "user", "content": "Hello"}]}'
+```
+
+Use the same `session_id` to continue a conversation, and a new `id` for every request. Add
+`"stream": true` to get the answer as it's written.
+
+## Change it
+
+| To change | Edit |
+|---|---|
+| Instructions | `src/{{ project_name }}/system.md` |
+| Its own tools, and which need approval | `src/{{ project_name }}/tools.py` |
+| Databricks tools | `uv run agentbricks tools add --help` |
+| The model | `DEFAULT_MODEL` in `src/{{ project_name }}/agent.py` |
+
+After a change, run `uv run python evals/run.py`. It asks the real agent every question in
+`evals/cases.json`.
+
+### Answer questions about your data
+{% if genie_space_id %}
+The agent uses the Genie Agent in `agent.toml`, with the permissions of whoever is asking.
+{% else %}
+```bash
+uv run agentbricks tools add genie-agent <genie-agent-id>
+```
+
+It uses the permissions of whoever is asking.
+{% endif %}
+### Approvals
+
+When the agent wants to use a tool that needs approval, it stops and returns `"status": "interrupted"`.
+Send a new request in the same session to answer it:
+
+```json
+{"id": "<new id>", "session_id": "test", "input": {"resume": {"decisions": [{"type": "approve"}]}}}
+```
+
+Use `"reject"` to refuse.
+
+### Memory
+{% if keep_history %}
+Conversations and memories are kept in Databricks once deployed, and your workspace needs the Agent
+Memory Sessions preview. Memories belong to a person, so send the same `actor` each time:
+`"input": {"actor": "sam", "messages": [...]}`.
+{% else %}
+Conversations are forgotten when the app restarts. To keep them, and to let the agent remember things
+between conversations:
+
+```bash
+uv run agentbricks sessions bind {{ project_name | replace("_", "-") }}-sessions
+uv run agentbricks memory bind {{ project_name | replace("_", "-") }}-memory
+uv run agentbricks deploy
+```
+
+Your workspace needs the Agent Memory Sessions preview.
+{% endif %}

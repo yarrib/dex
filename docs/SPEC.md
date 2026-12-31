@@ -52,7 +52,7 @@ espal init [--template <name>] [--dir <path>] [--no-prompt]
     unless --no-prompt is set (uses defaults). --preset loads a named profile
     from the presets file; --standards loads flat key-value pre-fills.
 
-espal agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+espal agent new [--sdk <anthropic|openai|baml|pydantic-ai|langgraph>] [--runtime <standard|durable>]
               [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
     Scaffold a batteries-included AI agent project. Thin wrapper over
@@ -62,7 +62,8 @@ espal agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard
     installed into .claude/, .cursor/, .github/, and .ai-skills/.
     --runtime durable scaffolds `agent-dbos` (DBOS checkpointed model/tool
     steps) with `llm_sdk` set from --sdk; it supports anthropic, openai and
-    pydantic-ai (baml is rejected). Default runtime is `standard`.
+    pydantic-ai (others are rejected). --sdk langgraph scaffolds `agent-bricks`,
+    which has no decision layer and only the `workflow` skills. Default runtime is `standard`.
     --decisions sets the decision_backend variable (see 8.4.2).
 
 espal init --template agent-anthropic
@@ -70,6 +71,7 @@ espal init --template agent-openai
 espal init --template agent-baml
 espal init --template agent-pydantic-ai
 espal init --template agent-dbos
+espal init --template agent-bricks
     Alternative entry point to the same agent templates. `espal agent new` is
     the recommended UX; `espal init --template agent-*` is the equivalent
     low-level form.
