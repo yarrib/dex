@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b221c588.js";
+            window.path_to_searchindex_js = "../searchindex-38fdadbc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-2384432c.js"></script>
+        <script src="../toc-2765d895.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -239,7 +239,7 @@ HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos
 ├── AGENTS.md                     # canonical, vendor-neutral orientation doc
 ├── CLAUDE.md                     # 3-line pointer at AGENTS.md
 ├── .mcp.json                     # registers `espal mcp serve` (if include_mcp)
-├── espal.toml                      # [skills] packs = ["default", "agent-dev"]
+├── espal.toml                      # [skills] packs = ["default", "agent-dev", "workflow"]
 ├── databricks.yml                # DAB root config
 ├── .env.example                  # credentials + AGENT_* overrides
 ├── pyproject.toml                # `agent` console script = the job entry point
@@ -272,8 +272,9 @@ HITL, API, deploy target) — see <a href="../templates/built-in.html#agent-dbos
 <li><code>.cursor/rules/*.mdc</code></li>
 <li><code>.github/copilot-instructions.md</code></li>
 <li><code>.ai-skills/commands/*.md</code>, <code>.ai-skills/agents/*.md</code></li>
+<li><code>.claude/skills/*/SKILL.md</code>, <code>.agents/skills/*/SKILL.md</code></li>
 </ul>
-<p>The skills are the union of the <code>default</code> and <code>agent-dev</code> packs, so you get
+<p>The skills are the union of the <code>default</code>, <code>agent-dev</code> and <code>workflow</code> packs, so you get
 <code>/build</code>, <code>/test</code>, <code>/lint</code> plus <code>/eval</code>, <code>/trace-review</code>, <code>/prompt-tune</code>,
 <code>/tool-add</code> and agent personas like <code>/planner</code>, <code>/safety-reviewer</code> surfaced
 natively in each assistant.</p>

@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b221c588.js";
+            window.path_to_searchindex_js = "../searchindex-38fdadbc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-2384432c.js"></script>
+        <script src="../toc-2765d895.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -208,7 +208,27 @@ template changes”.</p>
 previewing an update and checking for conflicts.</li>
 </ul>
 <p>Your other MCP servers and settings are kept. Running it again is safe. It refreshes the
-skill, so put your own instructions in <code>AGENTS.md</code> or <code>CLAUDE.md</code>, not in the skill file.</p>
+skills, so put your own instructions in <code>AGENTS.md</code> or <code>CLAUDE.md</code>, not in the skill files.</p>
+<h2 id="skills-for-your-project"><a class="header" href="#skills-for-your-project">Skills for your project</a></h2>
+<p>New projects come with these. Run <code>espal setup</code> to add them to an older one.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Skill</th><th>Ask for it like this</th></tr>
+</thead>
+<tbody>
+<tr><td><code>ship-change</code></td><td>“Ship this”: test, check, deploy to dev and confirm that it works</td></tr>
+<tr><td><code>first-deploy</code></td><td>“Deploy this for the first time”: workspace, catalog, warehouse and machine types</td></tr>
+<tr><td><code>update-from-template</code></td><td>“Update this from the template”: preview, apply, resolve conflicts and test</td></tr>
+<tr><td><code>explain-history</code></td><td>“Why is it like this?”: find the reason before changing the code</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>first-deploy</code> is only for projects with a <code>databricks.yml</code>. The skills ask before deploying,
+and don’t deploy to staging or prod unless you name them.</p>
+<p>In a Databricks project, <code>espal setup</code> also offers to install
+<a href="https://github.com/databricks/databricks-agent-skills">Databricks’ own skills</a>, which cover
+bundles, jobs, pipelines, Genie and more. They go in your home directory, for all your projects.</p>
 <h2 id="for-every-project"><a class="header" href="#for-every-project">For every project</a></h2>
 <pre><code class="language-bash">espal setup --user
 </code></pre>
