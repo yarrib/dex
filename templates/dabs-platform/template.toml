@@ -1,7 +1,7 @@
 [template]
 name = "dabs-platform"
 description = "Databricks Asset Bundle platform template — one profile-driven bundle for data engineering, MLOps, and agent workloads (use with --preset)"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 # ---------------------------------------------------------------------------
@@ -212,3 +212,12 @@ condition = "include_react"
 [on_success]
 run = "uv sync"
 message = "Bundle scaffolded. Next: `espal run validate` then `espal run deploy` (dev target). Edit workspace hosts in databricks.yml first."
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false

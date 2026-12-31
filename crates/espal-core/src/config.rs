@@ -632,6 +632,43 @@ pub fn record_trait(project_dir: &Path, trait_name: &str) -> Result<(), EspalErr
     })
 }
 
+/// Add the settings in `template` that `local` doesn't have. Values, comments and
+/// layout already in `local` are kept. `None` if either isn't valid TOML.
+pub(crate) fn add_missing_settings(local: &str, template: &str) -> Option<String> {
+    let mut doc: toml_edit::DocumentMut = local.parse().ok()?;
+    let template: toml_edit::DocumentMut = template.parse().ok()?;
+    add_missing(doc.as_table_mut(), template.as_table());
+    Some(doc.to_string())
+}
+
+fn add_missing(local: &mut toml_edit::Table, template: &toml_edit::Table) {
+    for (key, theirs) in template {
+        match (local.get_mut(key), theirs) {
+            (None, _) => {
+                let mut added = theirs.clone();
+                move_to_end(&mut added);
+                local.insert(key, added);
+            }
+            (Some(toml_edit::Item::Table(ours)), toml_edit::Item::Table(theirs)) => {
+                add_missing(ours, theirs);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Tables are written in order of position, so give added ones a high one.
+fn move_to_end(item: &mut toml_edit::Item) {
+    if let toml_edit::Item::Table(table) = item {
+        if let Some(position) = table.position() {
+            table.set_position(position + 10_000);
+        }
+        for (_, child) in table.iter_mut() {
+            move_to_end(child);
+        }
+    }
+}
+
 fn toml_value_to_string(v: &toml::Value) -> String {
     match v {
         toml::Value::String(s) => s.clone(),
@@ -913,6 +950,19 @@ workspace_url = "https://etl.cloud.databricks.com"
         assert!(content.contains("template = \"dabs-package\""));
         assert!(content.contains("[values]"));
         assert!(content.contains("use_serverless = true"));
+    }
+
+    #[test]
+    fn missing_settings_are_added_after_existing_ones() {
+        let local = "# ours\n[project]\nname = \"mine\"\n\n[tasks.test]\ncommand = \"make test\"\n\n[tasks.docker]\ncommand = \"docker build .\"\n";
+        let template = "[project]\nname = \"theirs\"\ntemplate = \"t\"\n\n[tasks.test]\ncommand = \"pytest\"\n\n[tasks.lint]\ncommand = \"ruff check\"\n";
+        let merged = add_missing_settings(local, template).unwrap();
+        assert_eq!(
+            merged,
+            "# ours\n[project]\nname = \"mine\"\ntemplate = \"t\"\n\n[tasks.test]\ncommand = \"make test\"\n\n[tasks.docker]\ncommand = \"docker build .\"\n\n[tasks.lint]\ncommand = \"ruff check\"\n"
+        );
+        assert_eq!(add_missing_settings(&merged, template).unwrap(), merged);
+        assert!(add_missing_settings("not toml [", template).is_none());
     }
 
     #[test]

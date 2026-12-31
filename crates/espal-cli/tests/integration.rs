@@ -2179,6 +2179,141 @@ fn update_respects_local_deletion_of_upstream_changed_file() {
 }
 
 #[test]
+fn update_keeps_your_files_when_the_template_adds_its_own() {
+    let (_home, project, templates) = init_demo_project(&[("a.txt", "one\n")]);
+    std::fs::write(project.join("CLAUDE.md"), "my notes\n").unwrap();
+    let config = project.join("espal.toml");
+    let mut mine = std::fs::read_to_string(&config).unwrap();
+    mine.push_str("\n# mine\n[tasks.test]\ncommand = \"make test\"\n");
+    std::fs::write(&config, mine).unwrap();
+
+    let demo = templates.join("demo");
+    let manifest = std::fs::read_to_string(demo.join("template.toml")).unwrap();
+    std::fs::write(
+        demo.join("template.toml"),
+        manifest + "\n[[files]]\nsrc = \"CLAUDE.md\"\noverwrite = false\n",
+    )
+    .unwrap();
+    std::fs::write(demo.join("files/CLAUDE.md"), "@AGENTS.md\n").unwrap();
+    std::fs::write(
+        demo.join("files/espal.toml"),
+        "[project]\nname = \"x\"\n\n[tasks.test]\ncommand = \"pytest\"\n\n[tasks.lint]\ncommand = \"ruff\"\n",
+    )
+    .unwrap();
+
+    espal()
+        .args(["update", "--no-prompt", "--dir"])
+        .arg(&project)
+        .assert()
+        .success();
+    assert_eq!(
+        std::fs::read_to_string(project.join("CLAUDE.md")).unwrap(),
+        "my notes\n"
+    );
+    let merged = std::fs::read_to_string(&config).unwrap();
+    assert!(!merged.contains("<<<<"), "{merged}");
+    assert!(
+        merged.contains("# mine") && merged.contains("make test"),
+        "{merged}"
+    );
+    assert!(
+        merged.contains("[tasks.lint]") && !merged.contains("pytest"),
+        "{merged}"
+    );
+}
+
+/// Coding agents follow these files literally, so everything they say to run
+/// has to exist in the project.
+#[test]
+fn every_template_has_agent_instructions_that_work() {
+    let base = tempfile::tempdir().unwrap();
+    let all = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    let task = regex::Regex::new(r"espal run ([a-z][a-z-]*)").unwrap();
+    let resource = regex::Regex::new(r"databricks bundle run ([a-z]\w*)").unwrap();
+
+    for entry in std::fs::read_dir(all).unwrap() {
+        let template = entry.unwrap().file_name().into_string().unwrap();
+        let dir = base.path().join(&template);
+        // An empty PATH skips setup commands such as `uv sync`.
+        let out = espal()
+            .args(["init", "--no-prompt", "--template", &template, "--dir"])
+            .arg(&dir)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{template}");
+
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let agents = read("AGENTS.md");
+        assert!(!agents.is_empty(), "{template} has no AGENTS.md");
+        assert!(
+            !agents.contains("{{") && !agents.contains("{%"),
+            "{template}"
+        );
+        assert!(read("CLAUDE.md").contains("AGENTS.md"), "{template}");
+
+        // Both packages install a `pyspark` folder, so the last one installed
+        // overwrites the other and imports fail some of the time.
+        let deps = read("pyproject.toml");
+        assert!(
+            !(deps.contains("\"pyspark") && deps.contains("\"databricks-connect")),
+            "{template} depends on both pyspark and databricks-connect"
+        );
+
+        let config = read("espal.toml");
+        let text = [
+            agents,
+            read("README.md"),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ]
+        .join("\n");
+        for c in task.captures_iter(&text) {
+            assert!(
+                config.contains(&format!("[tasks.{}]", &c[1])),
+                "{template} mentions `{}`, which is not a task",
+                &c[0]
+            );
+        }
+
+        // `bundle run` takes a job, pipeline or app; not a serving endpoint.
+        let mut runnable = Vec::new();
+        for sub in ["databricks.yml", "resources"] {
+            let path = dir.join(sub);
+            let files: Vec<_> = if path.is_dir() {
+                std::fs::read_dir(&path)
+                    .unwrap()
+                    .map(|e| e.unwrap().path())
+                    .collect()
+            } else {
+                vec![path]
+            };
+            for file in files {
+                let yml = std::fs::read_to_string(file).unwrap_or_default();
+                let mut kind = "";
+                for line in yml.lines() {
+                    if let Some(key) = line.trim().strip_suffix(':') {
+                        match line.len() - line.trim_start().len() {
+                            2 => kind = key,
+                            4 if ["jobs", "pipelines", "apps"].contains(&kind) => {
+                                runnable.push(key.to_string());
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        for c in resource.captures_iter(&format!("{text}\n{config}")) {
+            assert!(
+                runnable.contains(&c[1].to_string()),
+                "{template} says `{}`, but can only run {runnable:?}",
+                &c[0]
+            );
+        }
+    }
+}
+
+#[test]
 fn update_dry_run_writes_nothing() {
     let (_base, project, templates) = init_demo_project(&[("config.yml", "version: 1\n")]);
 

@@ -33,6 +33,9 @@ pub enum FileAction {
     /// Template added a file that already exists locally with different
     /// content; conflict markers are written.
     AddConflict,
+    /// Template added a file it marks `overwrite = false`, and one already
+    /// exists locally; the local file is kept.
+    KeptLocal,
     /// Template changed a file the user hadn't touched (`W == A`); replaced
     /// with the new version.
     Updated,

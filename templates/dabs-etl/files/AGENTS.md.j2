@@ -1,0 +1,54 @@
+# {{ project_name }}
+
+A Lakeflow declarative pipeline (formerly DLT) that loads files into bronze, silver and gold tables. Deployed as a Declarative Automation Bundle (formerly Databricks Asset Bundle).
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Check the bundle | `espal run validate` |
+| Deploy to dev | `espal run deploy` |
+| Run the pipeline in dev | `espal run run` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `src/{{ project_name }}/pipeline.py`: the tables, as `@dlt.table` functions.
+- `resources/{{ project_name }}_pipeline.yml`: the pipeline and its compute.
+{%- if include_notebook %}
+- `notebooks/`: for exploring. Production code belongs in `src/`.
+{%- endif %}
+- `databricks.yml`: the targets, and `source_path`, where the files are read from.
+- `tests/`: a placeholder for now.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- `pipeline.py` only runs inside a pipeline, because `dlt` and `spark` come from Databricks. Put logic
+  worth testing in plain functions in another module, and test those.
+- State data quality rules as expectations, such as `@dlt.expect_or_drop`.
+- Return a DataFrame from each table function. Never write tables or call actions inside one.
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+- Use the bundle variables `catalog` and `schema`. Don't hard-code either: they differ per
+  target, in `databricks.yml`.
+- Keep tokens and passwords out of the repo. Use a Databricks secret scope.
+{%- if not use_serverless %}
+- The compute uses an AWS machine type. On Azure, change `node_type_id` to `Standard_DS3_v2`.
+{%- endif %}
+
+## Espalier
+
+This project was created from the `dabs-etl` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

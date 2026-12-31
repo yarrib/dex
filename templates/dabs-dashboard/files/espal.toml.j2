@@ -1,0 +1,24 @@
+[project]
+name = "{{ project_name }}"
+template = "dabs-dashboard"
+
+# Run these with `espal run <name>`.
+[tasks.test]
+command = "uv run pytest"
+description = "Run the tests"
+
+[tasks.lint]
+command = "uv run ruff check ."
+description = "Check for lint errors"
+
+[tasks.format]
+command = "uv run ruff format ."
+description = "Format the code"
+
+[tasks.validate]
+command = "databricks bundle validate"
+description = "Check the bundle without deploying it"
+
+[tasks.deploy]
+command = "databricks bundle deploy"
+description = "Deploy to the dev target"

@@ -1,7 +1,7 @@
 [template]
 name = "dabs-aiagent"
 description = "[Deprecated — use dabs-platform --preset agents] Databricks Asset Bundle AI agent — plain Python, mlflow.pyfunc, model serving via DABs job"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -36,3 +36,16 @@ required = false
 [[files]]
 src = "src/{{ project_name }}/tools/retriever.py.j2"
 condition = "include_vector_search"
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false
+
+[[files]]
+src = "espal.toml.j2"
+overwrite = false

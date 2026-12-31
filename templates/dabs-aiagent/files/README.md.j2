@@ -13,13 +13,12 @@ uv sync
 ```
 {{ project_name }}/
 ├── src/{{ project_name }}/
-│   ├── agent.py               # Agent definition (LangChain / MLflow)
+│   ├── agent.py               # Agent definition (MLflow)
 │   └── tools/
 │       ├── __init__.py        # Tool registry
 {% if include_vector_search %}│       └── retriever.py       # Vector search retriever tool
-{% endif %}{% if include_notebook %}├── notebooks/
-│   └── evaluate_agent.py      # Interactive evaluation notebook
-{% endif %}├── resources/                 # Serving endpoint definition
+{% endif %}├── notebooks/                 # Register and evaluate the agent
+├── resources/                 # Serving endpoint definition
 ├── tests/                     # Tests
 ├── databricks.yml             # Databricks Asset Bundle config
 └── pyproject.toml             # Project config
@@ -44,9 +43,11 @@ uv run ruff format .
 # Deploy to dev (default target)
 databricks bundle deploy
 
-# Deploy model serving endpoint
-databricks bundle run {{ project_name }}_serving_endpoint
+# Register and evaluate the agent
+databricks bundle run {{ project_name }}_deploy
 
 # Deploy to prod
 databricks bundle deploy --target prod
 ```
+
+The first deploy needs an extra step because of the serving endpoint: see [AGENTS.md](AGENTS.md#first-deploy).

@@ -1,0 +1,50 @@
+# {{ project_name }}
+
+A Streamlit app, hosted on Databricks Apps.
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Run locally | `espal run dev` |
+| Test | `espal run test` |
+| Lint and check format | `espal run lint` |
+| Deploy to dev | `espal run deploy` |
+| Deploy and start the app in dev | `espal run run` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `app/app.py`: the app.
+{%- if include_auth %}
+- `app/auth.py`: finds out who is signed in.
+{%- endif %}
+- `databricks.yml`: the app, its settings and targets.
+- `requirements.txt`: only installs uv. Real dependencies go in `pyproject.toml`.
+- `tests/`: run locally, with no workspace.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- Read settings such as `CATALOG`, `SCHEMA` and `WAREHOUSE_ID` from the environment, which
+  `databricks.yml` sets.
+- Use `WorkspaceClient()` with no arguments. Databricks Apps signs it in.
+{%- if not warehouse_id %}
+- Commands that use the bundle need a SQL warehouse. Ask the user which one, then give
+  `warehouse_id` a `default` in `databricks.yml`.
+{%- endif %}
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+
+## Espalier
+
+This project was created from the `databricks-app-streamlit` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.

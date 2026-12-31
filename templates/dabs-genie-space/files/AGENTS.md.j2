@@ -1,0 +1,51 @@
+# {{ project_name }}
+
+A Genie Agent (formerly Genie Space), which answers questions about your tables in plain language. Deployed as a Declarative Automation Bundle (formerly Databricks Asset Bundle).
+
+This file is for coding agents. `README.md` covers the same project for people.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test | `espal run test` |
+| Lint | `espal run lint` |
+| Format | `espal run format` |
+| Check the bundle | `espal run validate` |
+| Deploy to dev | `espal run deploy` |
+
+Without `espal`, run the command listed for the task in `espal.toml`.
+
+## Where things are
+
+- `resources/{{ project_name }}_genie_space.yml`: everything about the agent: its tables, sample questions,
+  instructions and example SQL.
+- `databricks.yml`: the targets, with a catalog and schema for each.
+- `tests/`: a placeholder for now.
+
+## Rules
+
+- Run the tests and lint before saying a change is done.
+- Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
+- List only tables that exist. Ask the user which ones, and what one row means in each.
+- Each `id` is 32 lowercase hex characters. Never change one that has been deployed, and make new
+  ones with `python -c "import uuid; print(uuid.uuid4().hex)"`.
+- Prefer example SQL over long instructions.
+- This needs Databricks CLI 1.29.0 or later.
+{%- if not warehouse_id %}
+- Commands that use the bundle need a SQL warehouse. Ask the user which one, then give
+  `warehouse_id` a `default` in `databricks.yml`.
+{%- endif %}
+- Deploys go to the `dev` target unless you pass `--target`. Ask before deploying anywhere, and
+  never deploy to `prod` unless the user asks for it by name.
+- Use the bundle variables `catalog` and `schema`. Don't hard-code either: they differ per
+  target, in `databricks.yml`.
+
+## Espalier
+
+This project was created from the `dabs-genie-space` template with [Espalier](https://github.com/yarrib/espalier).
+
+- `espal update --dry-run` shows changes made to the template since. Ask before applying them.
+- `espal add --list` shows features that can be added, such as CI and Docker.
+- Commit the `.espal/` folder and never edit it. Updates depend on it.
