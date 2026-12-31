@@ -167,7 +167,7 @@ function tryTemplates(root) {
     if (changed.length) {
       // JSON strings and booleans are also valid TOML.
       const saved = changed.map((f) => `${f.name} = ${JSON.stringify(f.read())}`).join("\n");
-      text = `cat > answers.toml <<'EOF'\n${saved}\nEOF\n${text} --answers answers.toml`;
+      text = `cat > answers.toml <<'EOF'\n[values]\n${saved}\nEOF\n${text} --answers answers.toml`;
     }
     command.replaceChildren(code(text, "bash"));
   }
