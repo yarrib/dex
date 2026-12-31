@@ -29,6 +29,9 @@ docs/changelog.md
 # Generated project-memory pages (produced by `espal context export` at deploy time)
 docs/wiki/
 
+# Docs sandbox (built by scripts/build-sandbox.sh)
+docs/sandbox/espal.wasm
+
 # uv
 uv.lock
 

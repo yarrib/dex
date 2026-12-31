@@ -45,3 +45,11 @@ indicatif = "0.17"
 insta = { version = "1", features = ["yaml"] }
 tempfile = "3"
 assert_cmd = "2"
+
+# The docs sandbox is downloaded by every visitor, so make it small.
+[profile.sandbox]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

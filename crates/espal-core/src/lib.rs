@@ -57,5 +57,8 @@ pub use update::{
     typed_answers, write_project_state,
 };
 
+/// This version of Espalier.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// Result type alias for espal operations.
 pub type Result<T> = std::result::Result<T, EspalError>;

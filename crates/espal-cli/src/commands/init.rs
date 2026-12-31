@@ -8,7 +8,7 @@ use console::style;
 use dialoguer::Confirm;
 
 use espal_core::config::{load_answers, load_preset, load_standards, save_answers};
-use espal_core::skills::InstallTarget;
+use espal_core::skills::{install_template_skills, resolve_install_targets};
 use espal_core::template::answers::{
     evaluate_when, prefill_to_value, skipped_default, slugify_project_name, toml_val_to_minijinja,
     toml_value_to_string,
@@ -19,7 +19,6 @@ use espal_core::template::variables::VariableType;
 use espal_core::{EspalError, create_project};
 
 use crate::commands::prompting::prompt_variable;
-use crate::commands::skills::install_template_skills;
 use crate::output;
 
 #[derive(Args)]
@@ -361,37 +360,6 @@ fn run_on_success(
     }
 
     Ok(())
-}
-
-/// Resolve the install-targets list from a scaffolded project's variables.
-/// Honors the `ai_tools` variable if present (CSV string or single token);
-/// falls back to all four targets otherwise.
-pub fn resolve_install_targets(
-    variables: &HashMap<String, minijinja::Value>,
-) -> Vec<InstallTarget> {
-    let raw = variables
-        .get("ai_tools")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-
-    if let Some(s) = raw
-        && !s.is_empty()
-    {
-        let parsed: Vec<InstallTarget> = s
-            .split(',')
-            .filter_map(|tok| InstallTarget::parse(tok.trim()).ok())
-            .collect();
-        if !parsed.is_empty() {
-            return parsed;
-        }
-    }
-
-    vec![
-        InstallTarget::Claude,
-        InstallTarget::Cursor,
-        InstallTarget::Copilot,
-        InstallTarget::Generic,
-    ]
 }
 
 fn io_error(e: impl std::fmt::Display) -> EspalError {

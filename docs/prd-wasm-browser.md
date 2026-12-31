@@ -1,6 +1,6 @@
 # PRD: Espalier in the Browser via WebAssembly
 
-**Status:** Draft  
+**Status:** Mostly replaced by the [docs sandbox](sandbox.md), which needs no server or separate web app. Pushing to GitHub or GitLab was not built.  
 **Author:** brainstorm session  
 **Date:** 2026-04-03
 

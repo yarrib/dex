@@ -1,4 +1,4 @@
-.PHONY: build test lint fmt fmt-check clean all docs docs-serve docs-install changelog help check-version
+.PHONY: build test lint fmt fmt-check clean all docs docs-serve sandbox docs-install changelog help check-version
 .PHONY: version bump-patch bump-minor bump-major tag-release _bump-guard
 
 all: lint test
@@ -49,11 +49,15 @@ docs-install:
 
 # docs/changelog.md is generated (gitignored). Generate it with git-cliff, or
 # write a placeholder so mdbook still builds when git-cliff isn't installed.
-docs: changelog
+docs: changelog sandbox
 	mdbook build
 
-docs-serve: changelog
+docs-serve: changelog sandbox
 	mdbook serve --open
+
+# The program behind docs/sandbox.md. Needs: rustup target add wasm32-wasip1
+sandbox:
+	scripts/build-sandbox.sh
 
 changelog:
 	@if command -v git-cliff >/dev/null 2>&1; then \

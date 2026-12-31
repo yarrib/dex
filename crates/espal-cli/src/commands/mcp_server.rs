@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 
 use espal_core::config::{load_project_config, load_standards, record_trait};
 use espal_core::error::ConfigError;
+use espal_core::skills::{install_template_skills, resolve_install_targets};
 use espal_core::template::answers::{
     AnswerSources, ResolvedAnswers, resolve_answers, slugify_project_name, toml_val_to_minijinja,
 };
@@ -34,8 +35,7 @@ use espal_core::{
 };
 
 use crate::commands::context::explain;
-use crate::commands::init::{render_on_success, resolve_install_targets};
-use crate::commands::skills::install_template_skills;
+use crate::commands::init::render_on_success;
 
 /// Protocol versions this server speaks, newest first.
 const PROTOCOL_VERSIONS: [&str; 2] = ["2025-06-18", "2024-11-05"];
