@@ -7,7 +7,7 @@ Desktop, or any MCP client out of the box.
 ## Synopsis
 
 ```
-espal agent new [--sdk <anthropic|openai|baml|pydantic-ai>] [--runtime <standard|durable>]
+espal agent new [--sdk <anthropic|openai|baml|pydantic-ai|langgraph>] [--runtime <standard|durable>]
               [--decisions <none|jev|llm>] [--dir <path>] [--no-prompt]
               [--preset <profile>] [--standards <path>]
 ```
@@ -22,12 +22,17 @@ espal agent new --sdk anthropic     # Anthropic SDK (claude-* models)
 espal agent new --sdk openai        # OpenAI SDK — or any OpenAI-compatible endpoint
 espal agent new --sdk baml          # BAML typed functions (any provider)
 espal agent new --sdk pydantic-ai   # Pydantic AI (any provider, typed outputs)
+espal agent new --sdk langgraph     # LangGraph on Databricks Agent Bricks (beta)
 ```
 
 With `pydantic-ai`, the provider is part of the model string
 (`AGENT_MODEL=anthropic:claude-opus-5-5`, `openai:gpt-5.5`, …): the review
 verdict is a typed `output_type` that Pydantic AI validates and retries, and
 tests run on its `FunctionModel` with real model requests blocked.
+
+`langgraph` uses the `agent-bricks` template, which works differently from the others. Databricks
+hosts the agent, and the rest of this page doesn't apply to it. See
+[built-in templates](../templates/built-in.md#agent-bricks).
 
 Omit `--sdk` to be prompted.
 

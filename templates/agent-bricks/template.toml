@@ -1,0 +1,77 @@
+[template]
+name = "agent-bricks"
+description = "AI agent — LangGraph on Databricks Agent Bricks, with approvals, Genie, memory and tracing"
+version = "0.1.0"
+min_espal_version = "0.1.0"
+
+[[variables]]
+name = "project_name"
+prompt = "Project name"
+type = "string"
+required = true
+validate = "^[a-z][a-z0-9_]*$"
+
+[[variables]]
+name = "description"
+prompt = "What does this agent do? (one sentence)"
+type = "string"
+required = true
+
+[[variables]]
+name = "python_version"
+prompt = "Python version"
+type = "choice"
+choices = ["3.12", "3.11"]
+default = "3.12"
+required = false
+
+[[variables]]
+name = "genie_space_id"
+prompt = "Genie Agent ID, to answer questions about your data (leave blank to add later)"
+type = "string"
+default = ""
+required = false
+validate = "^([0-9a-f]{32})?$"
+
+[[variables]]
+name = "keep_history"
+prompt = "Keep conversations and memories in Databricks? (needs the Agent Memory Sessions preview)"
+type = "bool"
+default = false
+required = false
+
+[[variables]]
+name = "include_ci"
+prompt = "Include a GitHub Actions workflow that runs the tests?"
+type = "bool"
+default = true
+required = false
+
+[skills]
+packs = ["workflow"]
+
+[[files]]
+src = ".github"
+condition = "include_ci"
+
+# Projects may already have their own.
+[[files]]
+src = "AGENTS.md.j2"
+overwrite = false
+context_role = "ai_doc"
+context_description = "Instructions for coding agents working on this project"
+
+[[files]]
+src = "CLAUDE.md"
+overwrite = false
+
+[on_success]
+message = """
+Next steps:
+  cd {{ project_name }}
+  uv sync
+  uv run pytest                       # no Databricks account needed
+  databricks auth login               # then:
+  uv run ask "What can you do?"
+  uv run agentbricks deploy
+"""

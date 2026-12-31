@@ -3048,3 +3048,52 @@ fn setup_data_connects_the_projects_own_genie_agent() {
     assert!(!out.status.success(), "an undeployed agent can't be used");
     assert_eq!(asked, "");
 }
+
+#[test]
+fn agent_new_langgraph_scaffolds_agent_bricks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let answers = tmp.path().join("answers.toml");
+    std::fs::write(
+        &answers,
+        "[values]\nproject_name = \"quarterly_sales_helper\"\ndescription = \"Answers \\\"sales\\\" questions\"\n\
+         genie_space_id = \"0123456789abcdef0123456789abcdef\"\nkeep_history = true\n",
+    )
+    .unwrap();
+    let dir = tmp.path().join("sales");
+    espal()
+        .args(["agent", "new", "--sdk", "langgraph", "--no-prompt", "--dir"])
+        .arg(&dir)
+        .arg("--answers")
+        .arg(&answers)
+        .assert()
+        .success();
+
+    let read = |rel: &str| std::fs::read_to_string(dir.join(rel)).unwrap();
+    let agent: toml::Table = toml::from_str(&read("agent.toml")).unwrap();
+    // Agent Bricks allows 17 characters, and none may be a trailing hyphen.
+    assert_eq!(
+        agent["agent"]["deployment_name"].as_str(),
+        Some("quarterly-sales-h")
+    );
+    assert_eq!(
+        agent["tools"][0]["source"]["space_id"].as_str(),
+        Some("0123456789abcdef0123456789abcdef")
+    );
+    assert!(agent.contains_key("session_store") && agent.contains_key("memory_store"));
+    let pyproject: toml::Table = toml::from_str(&read("pyproject.toml")).unwrap();
+    assert_eq!(
+        pyproject["project"]["description"].as_str(),
+        Some("Answers \"sales\" questions")
+    );
+    assert!(dir.join(".agentbricks/project.toml").exists());
+
+    let output = espal()
+        .args(["agent", "new", "--sdk", "langgraph", "--decisions", "llm"])
+        .args(["--no-prompt", "--dir"])
+        .arg(tmp.path().join("other"))
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--decisions isn't available"));
+}

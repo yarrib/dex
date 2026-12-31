@@ -208,8 +208,8 @@ fn tools() -> Value {
                 "properties": {
                     "sdk": {
                         "type": "string",
-                        "enum": ["anthropic", "openai", "baml", "pydantic-ai"],
-                        "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-* or any OpenAI-compatible endpoint), baml = BAML typed functions (provider-agnostic), pydantic-ai = Pydantic AI (provider-agnostic, typed outputs)."
+                        "enum": ["anthropic", "openai", "baml", "pydantic-ai", "langgraph"],
+                        "description": "SDK / framework for the agent. anthropic = Anthropic SDK (claude-*), openai = OpenAI SDK (gpt-* or any OpenAI-compatible endpoint), baml = BAML typed functions (provider-agnostic), pydantic-ai = Pydantic AI (provider-agnostic, typed outputs), langgraph = LangGraph on Databricks Agent Bricks (template agent-bricks; no decision layer)."
                     },
                     "runtime": {
                         "type": "string",
@@ -593,14 +593,15 @@ fn tool_scaffold_agent(args: ToolArgs) -> Result<String, EspalError> {
         ("standard", "baml") => "agent-baml",
         ("standard", "pydantic-ai" | "pydantic_ai") => "agent-pydantic-ai",
         ("durable", "anthropic" | "openai" | "pydantic-ai" | "pydantic_ai") => "agent-dbos",
-        ("durable", "baml") => {
+        ("standard", "langgraph") => "agent-bricks",
+        ("durable", "baml" | "langgraph") => {
             return Err(invalid(
-                "runtime 'durable' supports sdk anthropic, openai or pydantic-ai, not baml".into(),
+                "runtime 'durable' supports sdk anthropic, openai or pydantic-ai".into(),
             ));
         }
         ("standard" | "durable", other) => {
             return Err(invalid(format!(
-                "invalid sdk '{other}': expected one of anthropic, openai, baml, pydantic-ai"
+                "invalid sdk '{other}': expected one of anthropic, openai, baml, pydantic-ai, langgraph"
             )));
         }
         (other, _) => {

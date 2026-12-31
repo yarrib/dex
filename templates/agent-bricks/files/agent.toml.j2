@@ -1,0 +1,29 @@
+{%- set name = (project_name | replace("_", "-"))[:17] | trim("-") -%}
+# Read by the agentbricks CLI and by the agent. `agentbricks tools add` edits this file.
+schema_version = 1
+
+[agent]
+framework = "langgraph"
+server = "agentbricks"
+# Deploys as the app agent-bricks-{{ name }}. At most 17 characters.
+deployment_name = "{{ name }}"
+
+[tracing]
+experiment_name = "/Shared/{{ project_name }}"
+{%- if keep_history %}
+
+# Created by the first deploy. `agentbricks dev` keeps both in memory instead.
+[session_store]
+name = "{{ name }}-sessions"
+
+[memory_store]
+name = "{{ name }}-memory"
+{%- endif %}
+{%- if genie_space_id %}
+
+# Questions run with the permissions of whoever is asking.
+[[tools]]
+id = "genie"
+auth = "user"
+source = { kind = "genie_agent", space_id = "{{ genie_space_id }}" }
+{%- endif %}
