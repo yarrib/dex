@@ -74,8 +74,8 @@ espal init --template agent-dbos
     the recommended UX; `espal init --template agent-*` is the equivalent
     low-level form.
 
-espal setup [claude|copilot|cursor|codex ...] [--all] [--user] [--dir <path>]
-            [--command <path>] [--dry-run]
+espal setup [claude|copilot|cursor|codex|genie-code ...] [--all] [--user]
+            [--dir <path>] [--command <path>] [--data [--target <name>]] [--dry-run]
     Connect espal to coding agents: writes each agent's MCP config and the
     `espal` skill (.claude/skills/ for Claude Code, .agents/skills/ for the
     rest). Project files by default; --user targets the home directory and
@@ -86,12 +86,16 @@ espal setup [claude|copilot|cursor|codex ...] [--all] [--user] [--dir <path>]
     also installs the `workflow` skills, and `databricks` if there is a
     databricks.yml. There it offers to run `databricks aitools install` too,
     or prints the command when it can't ask.
+    --data also connects the agents to Genie by running Databricks' `ug mcp add`:
+    to the Genie Agents deployed by the project's bundle (IDs from `databricks
+    bundle summary`, workspace from `databricks auth describe`), or to Genie One
+    when it has none. An undeployed agent, or a failing tool, is an error.
 
 espal mcp serve
     Start the MCP server for AI agent integration.
     Tools: list_templates, get_template_variables, scaffold_project,
     scaffold_agent, get_project, preview_update, apply_update, list_traits,
-    add_trait. Projects are created by the same code as `espal init`, including
+    add_trait, explain_code. Projects are created by the same code as `espal init`, including
     configured template sources and standards. The server never runs project
     tasks or template hooks; it reports the commands. Existing files and
     uncommitted changes are errors unless overwrite / allow_uncommitted is set.
@@ -100,7 +104,7 @@ espal mcp install [--client <name>...] [--all] [--dir <path>]
                 [--command <path>] [--dry-run]
     Wire the espal MCP server into AI coding assistants by writing/merging the
     server entry into each client's config file (without disturbing other
-    servers). Clients: claude-code, claude-desktop, cursor, vscode, codex,
+    servers). Clients: claude-code, claude-desktop, cursor, vscode, codex, genie-code,
     zed, antigravity. Omit --client/--all for an interactive picker.
 
 espal run <task> [-- <extra-args>]
@@ -702,7 +706,7 @@ Skills are installed into tool-specific directories:
 | `generic` | `.ai-skills/commands/<name>.md` | `.ai-skills/agents/<name>.md`   |
 
 Native skills (`type = "skill"`) go to `.claude/skills/<name>/SKILL.md` for `claude`. The other
-targets share one copy in `.agents/skills/<name>/SKILL.md`, which Copilot, Cursor and Codex read.
+targets share one copy in `.agents/skills/<name>/SKILL.md`, which Copilot, Cursor, Codex and Genie Code read.
 
 ### 9.4. Configuration
 

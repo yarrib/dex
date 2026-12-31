@@ -134,6 +134,9 @@ pub enum SkillError {
 /// Errors related to wiring the MCP server into client config files.
 #[derive(Debug, thiserror::Error)]
 pub enum McpError {
+    #[error("couldn't connect your data: {0}")]
+    DataNotConnected(String),
+
     #[error(
         "unknown MCP client: '{0}'. Valid clients: claude-code, claude-desktop, cursor, vscode, codex, zed, antigravity"
     )]

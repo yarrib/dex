@@ -29,7 +29,7 @@ pub enum McpCommand {
 #[derive(Args)]
 pub struct InstallArgs {
     /// Client to wire up (repeatable). One of: claude-code, claude-desktop,
-    /// cursor, vscode, codex, zed, antigravity. Omit for an interactive picker.
+    /// cursor, vscode, codex, genie-code, zed, antigravity. Omit for an interactive picker.
     #[arg(long = "client", value_name = "NAME")]
     clients: Vec<String>,
 

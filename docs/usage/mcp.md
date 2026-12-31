@@ -11,7 +11,7 @@ espal mcp serve
 ## Overview
 
 The MCP (Model Context Protocol) server lets AI coding tools — Claude Code, Claude
-Desktop, Cursor, VS Code / GitHub Copilot, OpenAI Codex, Zed, Google Antigravity,
+Desktop, Cursor, VS Code / GitHub Copilot, OpenAI Codex, Genie Code, Zed, Google Antigravity,
 and any other MCP-capable client — call Espalier operations directly: scaffolding
 projects, listing templates, and creating agents without leaving the chat interface.
 
@@ -63,7 +63,7 @@ See [Installation](../installation.md) for full details.
 
 ## Quick setup
 
-For Claude Code, Copilot, Cursor or Codex, use [`espal setup`](setup.md). It also installs
+For Claude Code, Copilot, Cursor, Codex or Genie Code, use [`espal setup`](setup.md). It also installs
 the Espalier skill.
 
 ### Only the server: `espal mcp install`
@@ -86,7 +86,7 @@ espal mcp install --all --dry-run
 ```
 
 Supported `--client` values: `claude-code`, `claude-desktop`, `cursor`, `vscode`
-(alias `copilot`), `codex`, `zed`, `antigravity`.
+(alias `copilot`), `codex`, `genie-code`, `zed`, `antigravity`.
 
 Useful flags:
 
@@ -111,7 +111,7 @@ config file location and its surrounding shape differ. The shapes you'll see are
 - **`mcpServers` JSON** — Claude Desktop, Claude Code, Cursor, Antigravity
 - **`servers` JSON** (with `"type": "stdio"`) — VS Code / GitHub Copilot
 - **`context_servers` JSON** — Zed
-- **`mcp_servers` TOML** — OpenAI Codex CLI
+- **`mcp_servers` TOML** — OpenAI Codex CLI, Genie Code CLI
 
 > **PATH note (read this first):** GUI apps (Claude Desktop, Cursor, Zed,
 > Antigravity, VS Code) often don't inherit your shell's `PATH`, so a bare
@@ -196,6 +196,14 @@ Codex uses TOML, not JSON. Add to `~/.codex/config.toml` (or run
 [mcp_servers.espal]
 command = "espal"
 args = ["mcp", "serve"]
+```
+
+### Genie Code CLI
+
+The same as Codex, but in `~/.genie/config.toml`. Or run:
+
+```bash
+genie mcp add espal -- espal mcp serve
 ```
 
 ### Zed
