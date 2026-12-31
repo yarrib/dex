@@ -1,7 +1,7 @@
 # espal setup
 
 Connect Espalier to your coding agent, so you can ask for a project in plain words.
-Works with Claude Code, GitHub Copilot in VS Code, Cursor and Codex.
+Works with Claude Code, GitHub Copilot in VS Code, Cursor, Codex and Databricks' Genie Code CLI.
 
 ```bash
 cd my_project
@@ -15,10 +15,10 @@ template changes".
 
 ## What it adds
 
-| | Claude Code | Copilot | Cursor | Codex |
-|---|---|---|---|---|
-| [MCP server](mcp.md) | `.mcp.json` | `.vscode/mcp.json` | `.cursor/mcp.json` | `.codex/config.toml` |
-| Skill | `.claude/skills/espal/` | `.agents/skills/espal/` | `.agents/skills/espal/` | `.agents/skills/espal/` |
+| | Claude Code | Copilot | Cursor | Codex | Genie Code |
+|---|---|---|---|---|---|
+| [MCP server](mcp.md) | `.mcp.json` | `.vscode/mcp.json` | `.cursor/mcp.json` | `.codex/config.toml` | `.genie/config.toml` |
+| Skill | `.claude/skills/espal/` | `.agents/skills/espal/` | `.agents/skills/espal/` | `.agents/skills/espal/` | `.agents/skills/espal/` |
 
 - **The MCP server** lets the agent list templates and create projects.
 - **The skill** teaches it when to use Espalier and how to do it safely, such as
@@ -44,6 +44,30 @@ and don't deploy to staging or prod unless you name them.
 In a Databricks project, `espal setup` also offers to install
 [Databricks' own skills](https://github.com/databricks/databricks-agent-skills), which cover
 bundles, jobs, pipelines, Genie and more. They go in your home directory, for all your projects.
+Genie Code comes with them.
+
+## Ask questions about your data
+
+```bash
+espal setup claude --data
+```
+
+This also connects your agents to [Genie](https://learn.microsoft.com/azure/databricks/agents/mcp-tools/genie-mcp),
+so you can ask "which regions had the most returns last month?" without leaving your editor. Answers
+use your own Databricks permissions.
+
+- **If the project has a Genie Agent**, such as one from the `dabs-genie-space` template, it connects
+  to that one. Deploy it first. Use `--target` to pick staging or prod.
+- **Otherwise** it connects to Genie One, which answers from all the data you can see. Genie Code can
+  already do this.
+
+You need Databricks' `ug` tool, which makes the connection and keeps you signed in:
+`uv tool install unity-gateway`. The connection goes in your home directory, not the project, so each
+person runs this once.
+
+If it's refused, ask a workspace admin. A Genie Agent needs the **Managed MCP Servers** preview turned
+on, and Genie One needs `EXECUTE` on `system.ai.genie_one_mcp`. Questions run on a SQL warehouse and
+are billed.
 
 ## For every project
 
@@ -59,11 +83,13 @@ one command for you to run.
 
 | Option | Description |
 |---|---|
-| `claude`, `copilot`, `cursor`, `codex` | Agents to connect. Leave out to choose from a list |
-| `--all` | Connect all four |
+| `claude`, `copilot`, `cursor`, `codex`, `genie-code` | Agents to connect. Leave out to choose from a list |
+| `--all` | Connect all five |
 | `--user` | Set up your home directory instead of one project |
 | `--dir`, `-d` | Project directory. Defaults to the current one |
 | `--command` | Program the agent starts. Defaults to `espal`, or whatever is already set |
+| `--data` | Also let the agents ask questions about your Databricks data |
+| `--target`, `-t` | With `--data`, the bundle target whose Genie Agent to use |
 | `--dry-run` | Show what would change |
 
 ## If it doesn't connect
@@ -72,6 +98,6 @@ one command for you to run.
   `PATH`. Run `espal setup --command "$(command -v espal)"`. That path is specific to your
   machine, so use it with `--user` rather than committing it.
 - **Claude Code** asks you to approve a project's MCP server the first time.
-- **Codex** reads a project's config only once you've trusted the project.
+- **Codex** and **Genie Code** read a project's config only once you've trusted the project.
 
 For Claude Desktop, Zed and Antigravity, use [`espal mcp install`](mcp.md).

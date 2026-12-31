@@ -9,7 +9,7 @@ use clap::Parser;
 #[derive(Parser)]
 #[command(name = "espal", version, about)]
 enum Cli {
-    /// Connect espal to Claude, Copilot, Cursor or Codex.
+    /// Connect espal to Claude, Copilot, Cursor, Codex or Genie Code.
     Setup(commands::setup::SetupArgs),
     /// Scaffold a new project from a template.
     Init(commands::init::InitArgs),

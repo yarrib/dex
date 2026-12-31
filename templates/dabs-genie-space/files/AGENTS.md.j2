@@ -32,6 +32,8 @@ Without `espal`, run the command listed for the task in `espal.toml`.
 - Each `id` is 32 lowercase hex characters. Never change one that has been deployed, and make new
   ones with `python -c "import uuid; print(uuid.uuid4().hex)"`.
 - Prefer example SQL over long instructions.
+- After changing and deploying the agent, ask it a few of its sample questions and check the SQL it
+  runs, not only the answer. The user can connect you to it with `espal setup <agent> --data`.
 - This needs Databricks CLI 1.29.0 or later.
 {%- if not warehouse_id %}
 - Commands that use the bundle need a SQL warehouse. Ask the user which one, then give

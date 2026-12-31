@@ -4,8 +4,8 @@
 //! file (such as invalid JSON) stops the run before anything is changed.
 //!
 //! Skills follow the open Agent Skills layout. Claude Code reads `.claude/skills/`;
-//! Copilot, Cursor and Codex read `.agents/skills/`. Both exist per project and in the
-//! home directory.
+//! the others read `.agents/skills/`. Both exist per project and in the home directory,
+//! except that Genie Code has its own folder there.
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +21,7 @@ pub enum CodingAgent {
     Copilot,
     Cursor,
     Codex,
+    GenieCode,
 }
 
 /// Where the setup applies.
@@ -67,11 +68,12 @@ pub struct SetupPlan {
 
 impl CodingAgent {
     /// All supported agents.
-    pub const ALL: [CodingAgent; 4] = [
+    pub const ALL: [CodingAgent; 5] = [
         CodingAgent::Claude,
         CodingAgent::Copilot,
         CodingAgent::Cursor,
         CodingAgent::Codex,
+        CodingAgent::GenieCode,
     ];
 
     /// Human-readable name.
@@ -82,6 +84,7 @@ impl CodingAgent {
             CodingAgent::Copilot => "GitHub Copilot (VS Code)",
             CodingAgent::Cursor => "Cursor",
             CodingAgent::Codex => "Codex",
+            CodingAgent::GenieCode => "Genie Code",
         }
     }
 
@@ -93,6 +96,7 @@ impl CodingAgent {
             CodingAgent::Copilot => ".vscode",
             CodingAgent::Cursor => ".cursor",
             CodingAgent::Codex => ".codex",
+            CodingAgent::GenieCode => ".genie",
         };
         project_dir.join(folder).is_dir() || home.is_some_and(|h| h.join(folder).is_dir())
     }
@@ -103,6 +107,7 @@ impl CodingAgent {
             CodingAgent::Copilot => McpClient::VsCode,
             CodingAgent::Cursor => McpClient::Cursor,
             CodingAgent::Codex => McpClient::Codex,
+            CodingAgent::GenieCode => McpClient::GenieCode,
         }
     }
 
@@ -112,23 +117,38 @@ impl CodingAgent {
             CodingAgent::Copilot => ".vscode/mcp.json",
             CodingAgent::Cursor => ".cursor/mcp.json",
             CodingAgent::Codex => ".codex/config.toml",
+            CodingAgent::GenieCode => ".genie/config.toml",
         }
     }
 
-    fn skills_dir(self) -> &'static str {
+    fn skills_dir(self, scope: SetupScope) -> &'static str {
         match self {
             CodingAgent::Claude => ".claude/skills",
+            CodingAgent::GenieCode if scope == SetupScope::User => ".genie/skills",
             _ => ".agents/skills",
         }
     }
 
-    /// This agent's name in `databricks aitools install --agents`.
-    fn databricks_name(self) -> &'static str {
+    /// This agent's name in `ug mcp add --agents`.
+    pub(crate) fn unity_gateway_name(self) -> &'static str {
         match self {
-            CodingAgent::Claude => "claude-code",
+            CodingAgent::Claude => "claude",
             CodingAgent::Copilot => "copilot",
             CodingAgent::Cursor => "cursor",
             CodingAgent::Codex => "codex",
+            CodingAgent::GenieCode => "genie",
+        }
+    }
+
+    /// This agent's name in `databricks aitools install --agents`. Genie Code comes
+    /// with those skills.
+    fn databricks_name(self) -> Option<&'static str> {
+        match self {
+            CodingAgent::Claude => Some("claude-code"),
+            CodingAgent::Copilot => Some("copilot"),
+            CodingAgent::Cursor => Some("cursor"),
+            CodingAgent::Codex => Some("codex"),
+            CodingAgent::GenieCode => None,
         }
     }
 
@@ -145,7 +165,7 @@ impl CodingAgent {
                 });
                 Some(format!("code --add-mcp '{server}'"))
             }
-            CodingAgent::Cursor | CodingAgent::Codex => None,
+            CodingAgent::Cursor | CodingAgent::Codex | CodingAgent::GenieCode => None,
         }
     }
 }
@@ -174,7 +194,7 @@ pub fn plan_setup(
     let mut plan = SetupPlan {
         files: Vec::new(),
         manual: Vec::new(),
-        databricks_skills: is_databricks.then(|| databricks_skills_args(agents)),
+        databricks_skills: databricks_skills_args(agents).filter(|_| is_databricks),
     };
     for &agent in agents {
         let manual = match scope {
@@ -188,7 +208,10 @@ pub fn plan_setup(
         }
 
         for (name, content) in &skills {
-            let path = base.join(agent.skills_dir()).join(name).join("SKILL.md");
+            let path = base
+                .join(agent.skills_dir(scope))
+                .join(name)
+                .join("SKILL.md");
             if !plan.files.iter().any(|f| f.path == path) {
                 let existing = read_if_exists(&path)?;
                 plan.files.push(planned(path, existing, content.clone()));
@@ -216,13 +239,17 @@ fn load_skills(packs: &[&str]) -> Result<Vec<(String, String)>, EspalError> {
 
 /// Databricks installs into the home directory, because its project-level install
 /// doesn't support every agent.
-fn databricks_skills_args(agents: &[CodingAgent]) -> Vec<String> {
-    let names: Vec<&str> = agents.iter().map(|a| a.databricks_name()).collect();
-    ["aitools", "install", "--scope", "global", "--agents"]
+fn databricks_skills_args(agents: &[CodingAgent]) -> Option<Vec<String>> {
+    let names: Vec<&str> = agents.iter().filter_map(|a| a.databricks_name()).collect();
+    if names.is_empty() {
+        return None;
+    }
+    let args = ["aitools", "install", "--scope", "global", "--agents"]
         .into_iter()
         .map(String::from)
         .chain([names.join(",")])
-        .collect()
+        .collect();
+    Some(args)
 }
 
 /// Write the planned files, skipping unchanged ones.
@@ -317,6 +344,7 @@ mod tests {
                 ".agents/skills/espal/SKILL.md",
                 ".cursor/mcp.json",
                 ".codex/config.toml",
+                ".genie/config.toml",
             ]
         );
         assert!(plan.manual.is_empty());
@@ -372,6 +400,8 @@ mod tests {
                 ".agents/skills/espal/SKILL.md",
                 ".cursor/mcp.json",
                 ".codex/config.toml",
+                ".genie/config.toml",
+                ".genie/skills/espal/SKILL.md",
             ]
         );
         assert_eq!(plan.manual.len(), 2);

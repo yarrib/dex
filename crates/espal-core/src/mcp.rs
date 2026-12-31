@@ -11,7 +11,7 @@
 //! - `mcpServers` JSON — Claude Code, Claude Desktop, Cursor, Antigravity
 //! - `servers` JSON (with `"type": "stdio"`) — VS Code / GitHub Copilot
 //! - `context_servers` JSON — Zed
-//! - `mcp_servers` TOML — OpenAI Codex CLI
+//! - `mcp_servers` TOML — OpenAI Codex CLI, Databricks Genie Code CLI
 
 use std::path::{Path, PathBuf};
 
@@ -35,6 +35,8 @@ pub enum McpClient {
     VsCode,
     /// OpenAI Codex CLI — `~/.codex/config.toml` (`[mcp_servers.espal]`).
     Codex,
+    /// Databricks Genie Code CLI — `~/.genie/config.toml` (`[mcp_servers.espal]`).
+    GenieCode,
     /// Zed — `~/.config/zed/settings.json` (`context_servers`).
     Zed,
     /// Google Antigravity — `~/.gemini/config/mcp_config.json` (`mcpServers`).
@@ -50,18 +52,19 @@ enum Format {
     Servers,
     /// JSON with a top-level `context_servers` object (Zed).
     ContextServers,
-    /// TOML with `[mcp_servers.<name>]` tables (Codex).
+    /// TOML with `[mcp_servers.<name>]` tables (Codex, Genie Code).
     CodexToml,
 }
 
 impl McpClient {
     /// All supported clients.
-    pub const ALL: [McpClient; 7] = [
+    pub const ALL: [McpClient; 8] = [
         McpClient::ClaudeCode,
         McpClient::ClaudeDesktop,
         McpClient::Cursor,
         McpClient::VsCode,
         McpClient::Codex,
+        McpClient::GenieCode,
         McpClient::Zed,
         McpClient::Antigravity,
     ];
@@ -74,6 +77,7 @@ impl McpClient {
             "cursor" => Ok(McpClient::Cursor),
             "vscode" | "vs-code" | "copilot" | "github-copilot" => Ok(McpClient::VsCode),
             "codex" => Ok(McpClient::Codex),
+            "genie-code" | "genie" => Ok(McpClient::GenieCode),
             "zed" => Ok(McpClient::Zed),
             "antigravity" => Ok(McpClient::Antigravity),
             other => Err(EspalError::Mcp(McpError::UnknownClient(other.to_string()))),
@@ -89,6 +93,7 @@ impl McpClient {
             McpClient::Cursor => "cursor",
             McpClient::VsCode => "vscode",
             McpClient::Codex => "codex",
+            McpClient::GenieCode => "genie-code",
             McpClient::Zed => "zed",
             McpClient::Antigravity => "antigravity",
         }
@@ -103,6 +108,7 @@ impl McpClient {
             McpClient::Cursor => "Cursor (~/.cursor/mcp.json)",
             McpClient::VsCode => "VS Code / GitHub Copilot (.vscode/mcp.json in project)",
             McpClient::Codex => "OpenAI Codex CLI (~/.codex/config.toml)",
+            McpClient::GenieCode => "Databricks Genie Code CLI (~/.genie/config.toml)",
             McpClient::Zed => "Zed (~/.config/zed/settings.json)",
             McpClient::Antigravity => "Google Antigravity (~/.gemini/config/mcp_config.json)",
         }
@@ -122,7 +128,7 @@ impl McpClient {
             McpClient::Cursor => Format::McpServers,
             McpClient::VsCode => Format::Servers,
             McpClient::Zed => Format::ContextServers,
-            McpClient::Codex => Format::CodexToml,
+            McpClient::Codex | McpClient::GenieCode => Format::CodexToml,
         }
     }
 }
@@ -201,6 +207,7 @@ pub(crate) fn resolve_config_path(
         McpClient::VsCode => project_dir.join(".vscode").join("mcp.json"),
         McpClient::Cursor => home_path(home, client)?.join(".cursor").join("mcp.json"),
         McpClient::Codex => home_path(home, client)?.join(".codex").join("config.toml"),
+        McpClient::GenieCode => home_path(home, client)?.join(".genie").join("config.toml"),
         McpClient::Zed => home_path(home, client)?
             .join(".config")
             .join("zed")

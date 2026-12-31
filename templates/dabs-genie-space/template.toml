@@ -1,7 +1,7 @@
 [template]
 name = "dabs-genie-space"
 description = "Databricks Asset Bundle Genie Agent (formerly Genie Space) — ask questions about your tables in plain language"
-version = "0.2.0"
+version = "0.3.0"
 min_espal_version = "0.1.0"
 
 [[variables]]

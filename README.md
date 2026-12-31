@@ -27,7 +27,7 @@ Auto-detects your platform and downloads the right binary from GitHub Releases.
 ## Use it with your coding agent
 
 ```bash
-espal setup    # Claude Code, Copilot, Cursor or Codex
+espal setup    # Claude Code, Copilot, Cursor, Codex or Genie Code
 ```
 
 This adds Espalier's MCP server and a skill to your project. Then ask your agent to
