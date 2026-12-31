@@ -25,7 +25,25 @@ template changes".
   previewing an update and checking for conflicts.
 
 Your other MCP servers and settings are kept. Running it again is safe. It refreshes the
-skill, so put your own instructions in `AGENTS.md` or `CLAUDE.md`, not in the skill file.
+skills, so put your own instructions in `AGENTS.md` or `CLAUDE.md`, not in the skill files.
+
+## Skills for your project
+
+New projects come with these. Run `espal setup` to add them to an older one.
+
+| Skill | Ask for it like this |
+|---|---|
+| `ship-change` | "Ship this": test, check, deploy to dev and confirm that it works |
+| `first-deploy` | "Deploy this for the first time": workspace, catalog, warehouse and machine types |
+| `update-from-template` | "Update this from the template": preview, apply, resolve conflicts and test |
+| `explain-history` | "Why is it like this?": find the reason before changing the code |
+
+`first-deploy` is only for projects with a `databricks.yml`. The skills ask before deploying,
+and don't deploy to staging or prod unless you name them.
+
+In a Databricks project, `espal setup` also offers to install
+[Databricks' own skills](https://github.com/databricks/databricks-agent-skills), which cover
+bundles, jobs, pipelines, Genie and more. They go in your home directory, for all your projects.
 
 ## For every project
 

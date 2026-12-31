@@ -1552,7 +1552,9 @@ fn assert_no_jinja_leftovers(dir: &std::path::Path) {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             if path.is_dir() {
-                if ![".claude", ".cursor", ".github", ".ai-skills"].contains(&name.as_str()) {
+                if ![".claude", ".cursor", ".github", ".ai-skills", ".agents"]
+                    .contains(&name.as_str())
+                {
                     walk(&path, out);
                 }
             } else {
@@ -2222,6 +2224,19 @@ fn update_keeps_your_files_when_the_template_adds_its_own() {
     );
 }
 
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
 /// Coding agents follow these files literally, so everything they say to run
 /// has to exist in the project.
 #[test]
@@ -2229,6 +2244,10 @@ fn every_template_has_agent_instructions_that_work() {
     let base = tempfile::tempdir().unwrap();
     let all = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
     let task = regex::Regex::new(r"espal run ([a-z][a-z-]*)").unwrap();
+    let skill_row = regex::Regex::new(
+        r"(?m)^\| `(ship-change|first-deploy|update-from-template|explain-history)`",
+    )
+    .unwrap();
     let resource = regex::Regex::new(r"databricks bundle run ([a-z]\w*)").unwrap();
 
     for entry in std::fs::read_dir(all).unwrap() {
@@ -2259,6 +2278,25 @@ fn every_template_has_agent_instructions_that_work() {
             !(deps.contains("\"pyspark") && deps.contains("\"databricks-connect")),
             "{template} depends on both pyspark and databricks-connect"
         );
+
+        // A template file without `.j2` is copied as is, placeholders included.
+        for file in walk(&dir) {
+            let body = std::fs::read_to_string(&file).unwrap_or_default();
+            assert!(
+                !body.contains("{{ project_name") && !body.contains("{% "),
+                "{} has an unfilled placeholder",
+                file.display()
+            );
+        }
+
+        let listed: Vec<_> = skill_row.captures_iter(&agents).collect();
+        assert!(listed.len() >= 3, "{template} doesn't list its skills");
+        for c in listed {
+            for folder in [".agents", ".claude"] {
+                let path = format!("{folder}/skills/{}/SKILL.md", &c[1]);
+                assert!(dir.join(&path).is_file(), "{template} lacks {path}");
+            }
+        }
 
         let config = read("espal.toml");
         let text = [

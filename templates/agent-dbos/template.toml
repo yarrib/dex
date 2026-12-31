@@ -1,7 +1,7 @@
 [template]
 name = "agent-dbos"
 description = "Durable AI agent — DBOS checkpointed LLM/tool steps, human-in-the-loop approval, SSE progress, optional Databricks Apps + Lakebase"
-version = "0.1.0"
+version = "0.2.0"
 min_espal_version = "0.1.0"
 
 [[variables]]
@@ -95,7 +95,7 @@ default = true
 required = false
 
 [skills]
-packs = ["default", "agent-dev"]
+packs = ["default", "agent-dev", "workflow"]
 
 [[files]]
 src = ".mcp.json.j2"

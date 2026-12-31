@@ -1,0 +1,22 @@
+[pack]
+name        = "workflow"
+description = "Ship changes, take template updates and explain history in Espalier projects"
+version     = "0.1.0"
+
+[[skills]]
+name        = "ship-change"
+type        = "skill"
+file        = "skills/ship-change/SKILL.md"
+description = "Test a change, deploy it to dev and check that it works"
+
+[[skills]]
+name        = "update-from-template"
+type        = "skill"
+file        = "skills/update-from-template/SKILL.md"
+description = "Bring in template changes, resolve conflicts and test the result"
+
+[[skills]]
+name        = "explain-history"
+type        = "skill"
+file        = "skills/explain-history/SKILL.md"
+description = "Find out why code is the way it is before changing it"

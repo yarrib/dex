@@ -65,6 +65,18 @@ Without `espal`, run the command listed for the task in `espal.toml`.
   target, in `databricks.yml`.
 - Keep tokens and passwords out of the repo. Use a Databricks secret scope.
 
+## Skills
+
+Step-by-step instructions for common work are in `.agents/skills/`, and in `.claude/skills/` for
+Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test a change, deploy it to dev and check that it works |
+| `first-deploy` | Set up the workspace, catalog and compute, then deploy for the first time |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |
+
 ## Espalier
 
 This project was created from the `dabs-platform` template with [Espalier](https://github.com/yarrib/espalier).

@@ -9,11 +9,10 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::compat::project_config_path;
 use crate::error::{EspalError, McpError, SkillError};
 use crate::mcp::{McpClient, build_client_config, has_espal_server};
 use crate::skills::load_pack;
-
-const SKILL_FILE: &str = "skills/espal/SKILL.md";
 
 /// A coding agent `espal setup` can connect to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +60,9 @@ pub struct ManualStep {
 pub struct SetupPlan {
     pub files: Vec<SetupFile>,
     pub manual: Vec<ManualStep>,
+    /// Arguments for the `databricks` command that installs Databricks' own skills,
+    /// when they'd be useful here.
+    pub databricks_skills: Option<Vec<String>>,
 }
 
 impl CodingAgent {
@@ -113,10 +115,20 @@ impl CodingAgent {
         }
     }
 
-    fn skill_path(self) -> &'static str {
+    fn skills_dir(self) -> &'static str {
         match self {
-            CodingAgent::Claude => ".claude/skills/espal/SKILL.md",
-            _ => ".agents/skills/espal/SKILL.md",
+            CodingAgent::Claude => ".claude/skills",
+            _ => ".agents/skills",
+        }
+    }
+
+    /// This agent's name in `databricks aitools install --agents`.
+    fn databricks_name(self) -> &'static str {
+        match self {
+            CodingAgent::Claude => "claude-code",
+            CodingAgent::Copilot => "copilot",
+            CodingAgent::Cursor => "cursor",
+            CodingAgent::Codex => "codex",
         }
     }
 
@@ -149,15 +161,20 @@ pub fn plan_setup(
     base: &Path,
     command: Option<&str>,
 ) -> Result<SetupPlan, EspalError> {
-    let pack = load_pack("espal", None, &[])?;
-    let skill = pack
-        .files
-        .get(SKILL_FILE)
-        .ok_or_else(|| SkillError::PackNotFound("espal".to_string()))?;
+    let is_databricks = scope == SetupScope::Project && base.join("databricks.yml").is_file();
+    let mut packs = vec!["espal"];
+    if scope == SetupScope::Project && project_config_path(base).is_file() {
+        packs.push("workflow");
+        if is_databricks {
+            packs.push("databricks");
+        }
+    }
+    let skills = load_skills(&packs)?;
 
     let mut plan = SetupPlan {
         files: Vec::new(),
         manual: Vec::new(),
+        databricks_skills: is_databricks.then(|| databricks_skills_args(agents)),
     };
     for &agent in agents {
         let manual = match scope {
@@ -170,13 +187,42 @@ pub fn plan_setup(
             plan.files.push(plan_mcp_file(agent, base, command)?);
         }
 
-        let path = base.join(agent.skill_path());
-        if !plan.files.iter().any(|f| f.path == path) {
-            let existing = read_if_exists(&path)?;
-            plan.files.push(planned(path, existing, skill.clone()));
+        for (name, content) in &skills {
+            let path = base.join(agent.skills_dir()).join(name).join("SKILL.md");
+            if !plan.files.iter().any(|f| f.path == path) {
+                let existing = read_if_exists(&path)?;
+                plan.files.push(planned(path, existing, content.clone()));
+            }
         }
     }
     Ok(plan)
+}
+
+/// The name and text of every skill in the built-in `packs`.
+fn load_skills(packs: &[&str]) -> Result<Vec<(String, String)>, EspalError> {
+    let mut skills = Vec::new();
+    for name in packs {
+        let mut pack = load_pack(name, None, &[])?;
+        for skill in &pack.manifest.skills {
+            let content = pack
+                .files
+                .remove(&skill.file)
+                .ok_or_else(|| SkillError::PackNotFound((*name).to_string()))?;
+            skills.push((skill.name.clone(), content));
+        }
+    }
+    Ok(skills)
+}
+
+/// Databricks installs into the home directory, because its project-level install
+/// doesn't support every agent.
+fn databricks_skills_args(agents: &[CodingAgent]) -> Vec<String> {
+    let names: Vec<&str> = agents.iter().map(|a| a.databricks_name()).collect();
+    ["aitools", "install", "--scope", "global", "--agents"]
+        .into_iter()
+        .map(String::from)
+        .chain([names.join(",")])
+        .collect()
 }
 
 /// Write the planned files, skipping unchanged ones.
@@ -347,11 +393,55 @@ mod tests {
     }
 
     #[test]
-    fn skill_has_valid_frontmatter() {
-        let pack = load_pack("espal", None, &[]).unwrap();
-        let skill = &pack.files[SKILL_FILE];
-        assert!(skill.starts_with("---\nname: espal\ndescription: "));
-        let description = skill.lines().nth(2).unwrap();
-        assert!(description.len() < 1024, "the standard's limit");
+    fn espalier_projects_also_get_the_workflow_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("espal.toml"), "[project]\n").unwrap();
+        let plan = |agents: &[CodingAgent]| {
+            plan_setup(agents, SetupScope::Project, dir.path(), None).unwrap()
+        };
+
+        let python = plan(&[CodingAgent::Claude]);
+        assert_eq!(
+            paths(&python, dir.path()),
+            [
+                ".mcp.json",
+                ".claude/skills/espal/SKILL.md",
+                ".claude/skills/ship-change/SKILL.md",
+                ".claude/skills/update-from-template/SKILL.md",
+                ".claude/skills/explain-history/SKILL.md",
+            ]
+        );
+        assert!(python.databricks_skills.is_none());
+
+        std::fs::write(dir.path().join("databricks.yml"), "").unwrap();
+        let bundle = plan(&[CodingAgent::Claude, CodingAgent::Copilot]);
+        assert!(
+            paths(&bundle, dir.path())
+                .contains(&".agents/skills/first-deploy/SKILL.md".to_string())
+        );
+        assert_eq!(
+            bundle.databricks_skills.unwrap().join(" "),
+            "aitools install --scope global --agents claude-code,copilot"
+        );
+    }
+
+    #[test]
+    fn skills_have_valid_frontmatter() {
+        for (name, skill) in load_skills(&["espal", "workflow", "databricks"]).unwrap() {
+            assert!(
+                skill.starts_with(&format!("---\nname: {name}\ndescription: ")),
+                "{name}"
+            );
+            let description = skill
+                .lines()
+                .nth(2)
+                .unwrap()
+                .trim_start_matches("description: ");
+            assert!(description.len() < 1024, "{name}: the standard's limit");
+            assert!(
+                !description.contains(": "),
+                "{name}: not valid YAML unquoted"
+            );
+        }
     }
 }

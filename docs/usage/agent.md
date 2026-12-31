@@ -70,7 +70,7 @@ my-agent/
 ├── AGENTS.md                     # canonical, vendor-neutral orientation doc
 ├── CLAUDE.md                     # 3-line pointer at AGENTS.md
 ├── .mcp.json                     # registers `espal mcp serve` (if include_mcp)
-├── espal.toml                      # [skills] packs = ["default", "agent-dev"]
+├── espal.toml                      # [skills] packs = ["default", "agent-dev", "workflow"]
 ├── databricks.yml                # DAB root config
 ├── .env.example                  # credentials + AGENT_* overrides
 ├── pyproject.toml                # `agent` console script = the job entry point
@@ -105,8 +105,9 @@ Plus (installed automatically by the `on_success` hook, gated on `ai_tools`):
 - `.cursor/rules/*.mdc`
 - `.github/copilot-instructions.md`
 - `.ai-skills/commands/*.md`, `.ai-skills/agents/*.md`
+- `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md`
 
-The skills are the union of the `default` and `agent-dev` packs, so you get
+The skills are the union of the `default`, `agent-dev` and `workflow` packs, so you get
 `/build`, `/test`, `/lint` plus `/eval`, `/trace-review`, `/prompt-tune`,
 `/tool-add` and agent personas like `/planner`, `/safety-reviewer` surfaced
 natively in each assistant.

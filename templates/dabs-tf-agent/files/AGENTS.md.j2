@@ -69,7 +69,7 @@ extend the schema — don't hard-code prompts in the agent.
 
 ## Skills installed in this project
 
-Packs: `default`, `agent-dev`, `databricks`. Installed into the surfaces chosen
+Packs: `default`, `agent-dev`, `workflow`, `databricks`. Installed into the surfaces chosen
 by `ai_tools` at scaffold time:
 
 {% if 'claude' in ai_tools -%}
@@ -88,8 +88,19 @@ Re-install or add a target:
 
 ```bash
 espal skills sync
-espal skills init --yes --packs default,agent-dev,databricks --targets cursor
+espal skills init --yes --packs default,agent-dev,workflow,databricks --targets cursor
 ```
+
+### Skills
+
+In `.agents/skills/`, and `.claude/skills/` for Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test a change, deploy it to dev and check that it works |
+| `first-deploy` | Set up the workspace, catalog and compute, then deploy for the first time |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |
 
 ### Slash commands
 
@@ -98,8 +109,6 @@ espal skills init --yes --packs default,agent-dev,databricks --targets cursor
 | `/build` | Install deps (`uv sync`). |
 | `/test` | Run the pytest suite. |
 | `/lint` | Run linters and formatters. |
-| `/deploy-bundle` | Deploy the DAB to Databricks. |
-| `/run-job` | Run the agent job on Databricks. |
 
 Pass-throughs (from `espal.toml`): `espal tf plan`, `espal db bundle deploy`,
 {% if git_host == "github" %}`espal gh pr list`{% else %}`espal az repos pr list`{% endif %}.

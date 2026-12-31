@@ -2,10 +2,11 @@
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
+use std::process::Command;
 
 use clap::{Args, ValueEnum};
 use console::style;
-use dialoguer::MultiSelect;
+use dialoguer::{Confirm, MultiSelect};
 
 use espal_core::setup::{
     CodingAgent, SetupAction, SetupScope, apply_setup, plan_setup, setup_home_dir,
@@ -108,6 +109,10 @@ pub fn run(args: SetupArgs) -> Result<(), EspalError> {
         }
     }
 
+    if let Some(command) = &plan.databricks_skills {
+        offer_databricks_skills(command, args.dry_run);
+    }
+
     println!();
     if args.dry_run {
         output::print_dim("Dry run — no files were changed.");
@@ -126,6 +131,42 @@ pub fn run(args: SetupArgs) -> Result<(), EspalError> {
         );
     }
     Ok(())
+}
+
+/// Databricks publishes its own skills. They go in the home directory, so ask first,
+/// and only show the command when nobody can answer.
+fn offer_databricks_skills(args: &[String], dry_run: bool) {
+    let shown = format!("databricks {}", args.join(" "));
+    println!("\nDatabricks has its own skills for bundles, jobs, pipelines and more.");
+
+    let can_run = !dry_run
+        && std::io::stdin().is_terminal()
+        && Command::new("databricks")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success());
+    if !can_run {
+        println!("To install them for all your projects, run:\n\n  {shown}");
+        return;
+    }
+    let install = Confirm::new()
+        .with_prompt("Install them for all your projects?")
+        .default(true)
+        .interact()
+        .unwrap_or(false);
+    if !install {
+        println!("You can do it later with:\n\n  {shown}");
+        return;
+    }
+    let ok = Command::new("databricks")
+        .args(args)
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        output::print_warning(&format!(
+            "that didn't finish. Update the Databricks CLI, then run: {shown}"
+        ));
+    }
 }
 
 fn choose_agents(args: &SetupArgs, base: &std::path::Path) -> Result<Vec<CodingAgent>, EspalError> {

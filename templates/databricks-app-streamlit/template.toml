@@ -41,3 +41,6 @@ overwrite = false
 [[files]]
 src = "CLAUDE.md"
 overwrite = false
+
+[skills]
+packs = ["workflow", "databricks"]

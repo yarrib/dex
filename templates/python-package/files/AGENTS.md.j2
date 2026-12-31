@@ -28,6 +28,17 @@ Without `espal`, run the command listed for the task in `espal.toml`.
 - Add dependencies with `uv add`. Don't edit `uv.lock` by hand.
 - Import the package as `{{ project_name }}`, never `src.{{ project_name }}`.
 
+## Skills
+
+Step-by-step instructions for common work are in `.agents/skills/`, and in `.claude/skills/` for
+Claude Code. If they're missing, run `espal setup`.
+
+| Skill | Use it to |
+|---|---|
+| `ship-change` | Test, lint and build a change before calling it done |
+| `update-from-template` | Bring in template changes and resolve conflicts |
+| `explain-history` | Find out why code is the way it is before changing it |
+
 ## Espalier
 
 This project was created from the `python-package` template with [Espalier](https://github.com/yarrib/espalier).
